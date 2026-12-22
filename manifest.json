@@ -2,15 +2,15 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "a3226db0cfab89defa9d3b540e57136e7ee2cde7100c29d73b89b59c2ddd8917"
+   "sha256": "5e8063fdf4ebdab2251ef793b97cc992bdb93bd5234bf8619ca27374f44f67bc"
   },
   {
    "path": "PROMPT-v1.1.1.md",
-   "sha256": "cb565bc88096ed36d61fb224ed9c1bf5fa345bbd344220f9df0c31f00213114e"
+   "sha256": "c9445b8d56c949906f7ca4273cd6382ab8f0f1322408eaf2099539a0fd663164"
   },
   {
    "path": "limit-log-calc.js",
-   "sha256": "ba70ac1bce0de3a609065113f87b07a6d12a8d9bb3cb8c9d68c3b682d1ec64ed"
+   "sha256": "b73df95095d5b8e588676917f356731398d625b924d95485dc57276c9f3ba204"
   },
   {
    "path": "ledger-template.json",
@@ -22,14 +22,14 @@
   },
   {
    "path": "dashboard-template.html",
-   "sha256": "3401c1c71d8fd93820c66c79197adb7221d79b837fbed714423a407267f47f9d"
+   "sha256": "d64d612665a976494c3a48757e21fb5b576c08628aa5b1ce0129267b07266d29"
   },
   {
    "path": "CHANGELOG-v1.1.1.md",
    "sha256": "d7262e277b9e566f79dd7dc3c23b76a0b54294b524dd408f315870f3b6e71392"
   }
  ],
- "generated_at": "2026-12-23T02:39:00+09:00",
+ "generated_at": "2026-12-23T08:38:28+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身と LOADER.md は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "セットアップ後の自己チェック用。受け手のMuseは、配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合し、結果を3状態（そろっている／不足がある／照合できなかった）で報告する。",

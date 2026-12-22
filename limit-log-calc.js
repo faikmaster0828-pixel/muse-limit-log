@@ -26,6 +26,9 @@
  *   - 回復予測：窓から生成が抜ける時刻を順にたどり、使用量が「確認済み下限L」
  *     （作れたことが実績で確認できている量）を下回る最初の時刻を候補とする。
  *     L が無い場合は U を閾値にする。拒否観測が無い等、根拠が不足する場合は「予測不可」。
+ *   - 回復量予測：現在・+12時間・+24時間・+48時間・+72時間の各時点について、
+ *     窓から抜けた生成を織り込んだ使用量から、残量と同じ約束で残量区間を出す
+ *     （新しい生成をしない前提の見通し）。既存の推定値には影響しない追加出力。
  *   - U は排他的な上限として扱う（拒否は「使用量＋依頼コスト > 上限」を意味する）。
  *     そのため H1（本数）の残量上限は ceil(U-C)-1 で切り下げる。
  *
@@ -174,6 +177,27 @@ function estimateForWindow({ segment, windowDef, variant, consumedAll, segmentEv
       max: remMax,
       status: U === null ? '上限不明（拒否依頼のコストが確定していない、または拒否観測なし）' : (contradiction ? '矛盾あり' : '推定あり'),
     };
+    // 回復量予測：将来の各時点で、窓から抜けた生成を織り込んだ使用量から残量区間を出す。
+    // 残量の出し方は現在の残量とまったく同じ約束（Rmin = max(0, L-C)、Rmax = max(0, U-C)、
+    // H1のみ U の排他扱いで切り下げ）。新しい生成をしない前提の見通し。
+    const FORECAST_OFFSETS_H = [0, 12, 24, 48, 72];
+    const recoveryForecast = FORECAST_OFFSETS_H.map((offsetHours) => {
+      const t = now + offsetHours * HOUR;
+      const ct = usageAt(consumedAll, t, W, H, usageFilter).usage;
+      const fMin = L === null ? null : Math.max(0, round(L - ct));
+      let fMax = U === null ? null : Math.max(0, round(U - ct));
+      if (H === 'H1' && fMax !== null) fMax = Math.max(0, Math.ceil(U - ct) - 1); // Uは排他的上限
+      return {
+        offsetHours,
+        at: fmtTime(t),
+        currentUsage: round(ct),
+        remaining: { min: fMin, max: fMax },
+        remainingIn30sUnits: (H === 'H2' || H === 'H3') ? {
+          min: fMin === null ? null : round1(fMin / 30),
+          max: fMax === null ? null : round1(fMax / 30),
+        } : undefined,
+      };
+    });
     // 回復予測
     const recovery = predictRecovery({ consumedAll, now, W, H, usageFilter, L, U, segmentEvents, windowDef, usageAtNow: C });
     out[H] = {
@@ -189,6 +213,7 @@ function estimateForWindow({ segment, windowDef, variant, consumedAll, segmentEv
       contradiction,
       rejectionNotes,
       recovery,
+      recoveryForecast,
     };
   }
   return out;
