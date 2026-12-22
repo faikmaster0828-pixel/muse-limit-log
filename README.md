@@ -21,7 +21,7 @@ Museの動画生成「あと何本作れるか」「いつ回復するか」を�
 2. Museが匿名IDを発行し、台帳を作り、生成のたびに記録する
 3. 「LIMIT LOGを見せて」と言うと、24時間／168時間の推定残量と回復予測を表示する
 
-スマホのMuseでも同じです。受け手がやることはプロンプトを1回貼ることだけです。
+スマホのMuseでも利用できます。受け手はnoteの読み込み用プロンプトを1回貼るだけです。ファイルの取得・検証・配置・初期設定は、そのMuseが指示に沿って行います。ただし、利用環境によってはファイル操作やスクリプト実行に制限があり、一部機能が利用できない場合があります。
 
 ## 安全のためにやっていること
 
@@ -41,7 +41,7 @@ Museの動画生成「あと何本作れるか」「いつ回復するか」を�
 ba70ac1bce0de3a609065113f87b07a6d12a8d9bb3cb8c9d68c3b682d1ec64ed  limit-log-calc.js
 3401c1c71d8fd93820c66c79197adb7221d79b837fbed714423a407267f47f9d  dashboard-template.html
 934d456c408ba053cd1d24539339c6dd7d02fb5311548593fa79ea848bf5496b  ledger-template.json
-3f6b070e841321fb8f8f7d4ff2eff218872a12943df11863a1747eef9764c7c4  ledger-schema.md
+c2d081d364b188c1f67d6fc59d552f97f483ea58cafd8ddfb99e73ed79995b87  ledger-schema.md
 d7262e277b9e566f79dd7dc3c23b76a0b54294b524dd408f315870f3b6e71392  CHANGELOG-v1.1.1.md
 ```
 
