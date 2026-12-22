@@ -1,0 +1,75 @@
+{
+  "anonymousId": "",
+  "events": [
+    {
+      "datetime": "2026-01-01T01:00:00+09:00",
+      "detail": "（この行は記入例です。実際の台帳では削除してください）",
+      "errorClass": "UNKNOWN",
+      "errorText": "（拒否エラー全文）",
+      "firstRejectionAt": "2026-01-01T01:00:00+09:00",
+      "lastSuccessAt": null,
+      "recoveryFirstSuccessId": null,
+      "segmentId": "FREE-1",
+      "type": "上限到達"
+    }
+  ],
+  "generations": [
+    {
+      "count": 1,
+      "datetime": "2026-01-01T00:00:00+09:00",
+      "errorClass": null,
+      "errorText": null,
+      "id": "gen-0001",
+      "model": "Muse Video 2",
+      "modelConfirmed": "確定",
+      "multiScene": "なし",
+      "note": "（この行は記入例です。実際の台帳では削除してください）",
+      "plan": "Free",
+      "referenceImage": "なし",
+      "rejectedRequest": null,
+      "result": "成功",
+      "seconds": 10,
+      "segmentId": "FREE-1",
+      "tokenAfterPct": null,
+      "tokenBeforePct": null,
+      "type": "通常"
+    },
+    {
+      "count": 1,
+      "datetime": "2026-01-01T01:00:00+09:00",
+      "errorClass": "UNKNOWN",
+      "errorText": "（表示されたエラー文言をそのまま書く）",
+      "id": "gen-0002",
+      "model": "不明",
+      "modelConfirmed": "不明",
+      "multiScene": "不明",
+      "note": "（この行は記入例です。実際の台帳では削除してください）",
+      "plan": "Free",
+      "referenceImage": "不明",
+      "rejectedRequest": {
+        "model": "不明",
+        "multiScene": "不明",
+        "referenceImage": "不明",
+        "seconds": null
+      },
+      "result": "上限拒否",
+      "seconds": null,
+      "segmentId": "FREE-1",
+      "tokenAfterPct": null,
+      "tokenBeforePct": null,
+      "type": "不明"
+    }
+  ],
+  "segments": [
+    {
+      "billingDateTime": null,
+      "end": null,
+      "id": "FREE-1",
+      "plan": "Free",
+      "start": null
+    }
+  ],
+  "timezone": "Asia/Tokyo",
+  "tool": "LIMIT LOG",
+  "version": "1.1.1"
+}
