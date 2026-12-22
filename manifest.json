@@ -2,11 +2,11 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "ea60db7a535ce3e62d5fddf62861c8aa95b1257d6d971fc1abe7a31106b6e3e7"
+   "sha256": "a3226db0cfab89defa9d3b540e57136e7ee2cde7100c29d73b89b59c2ddd8917"
   },
   {
    "path": "PROMPT-v1.1.1.md",
-   "sha256": "7011d68c83253297b794e3e3dc15a4a0df74b13fdf5da46b77387604a46dbbb6"
+   "sha256": "cb565bc88096ed36d61fb224ed9c1bf5fa345bbd344220f9df0c31f00213114e"
   },
   {
    "path": "limit-log-calc.js",
@@ -29,7 +29,7 @@
    "sha256": "d7262e277b9e566f79dd7dc3c23b76a0b54294b524dd408f315870f3b6e71392"
   }
  ],
- "generated_at": "2026-12-23T02:36:00+09:00",
+ "generated_at": "2026-12-23T02:39:00+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身と LOADER.md は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "セットアップ後の自己チェック用。受け手のMuseは、配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合し、結果を3状態（そろっている／不足がある／照合できなかった）で報告する。",

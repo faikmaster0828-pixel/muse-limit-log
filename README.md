@@ -41,7 +41,7 @@ Museの動画生成「あと何本作れるか」「いつ回復するか」を�
 ### SHA-256（v1.1.1配布時点）
 
 ```
-7011d68c83253297b794e3e3dc15a4a0df74b13fdf5da46b77387604a46dbbb6  PROMPT-v1.1.1.md
+cb565bc88096ed36d61fb224ed9c1bf5fa345bbd344220f9df0c31f00213114e  PROMPT-v1.1.1.md
 ba70ac1bce0de3a609065113f87b07a6d12a8d9bb3cb8c9d68c3b682d1ec64ed  limit-log-calc.js
 3401c1c71d8fd93820c66c79197adb7221d79b837fbed714423a407267f47f9d  dashboard-template.html
 934d456c408ba053cd1d24539339c6dd7d02fb5311548593fa79ea848bf5496b  ledger-template.json
