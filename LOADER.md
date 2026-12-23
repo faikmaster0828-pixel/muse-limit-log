@@ -1,18 +1,18 @@
-# LIMIT LOG 読み込み用プロンプト v1.1.1
+# LIMIT LOG 読み込み用プロンプト v2.1
 
 note記事などに載せる、読み込み用プロンプトの正本です。受け手は、この下の全文を自分のMuseに貼るだけでセットアップが始まります。
 
 ---
 
-次のGitHubリポジトリから、ツール「LIMIT LOG v1.1.1」一式を取得して、私の環境にセットアップしてください。
+次のGitHubリポジトリから、ツール「LIMIT LOG v2.1」一式を取得して、私の環境にセットアップしてください。
 リポジトリ： https://github.com/faikmaster0828-pixel/muse-limit-log
 
 手順：
-1. リポジトリから対象ファイルを取得してください。対象は README.md／PROMPT-v1.1.1.md／limit-log-calc.js／ledger-template.json／ledger-schema.md／dashboard-template.html／CHANGELOG-v1.1.1.md／manifest.json の8ファイルです。ZIPでまとめて取得できる場合はそちらを優先してください。
+1. リポジトリから対象ファイルを取得してください。対象は README.md／PROMPT-v2.1.md／limit-log-calc.js／ledger-template.json／ledger-schema.md／dashboard-template.html／CHANGELOG-v2.1.md／manifest.json の8ファイルです。ZIPでまとめて取得できる場合はそちらを優先してください。
 2. manifest.json に書かれたSHA-256と、取得した各ファイルのSHA-256を照合してください。検証できない場合は「一致した」と扱わず、その旨を報告してください。不一致のファイルは使わないでください。
 3. 作業フォルダに limit-log/ を作り、取得したファイルを配置してください。すでに台帳（ledger.json）がある場合は上書きせず、保全してください。
 4. 台帳を ledger-template.json から作る場合は、ひな形に入っている記入例の行（生成1行・イベント1行）を削除してから使い始めてください。記入例を実データに混ぜないでください。
-5. プロンプト・計算スクリプト・台帳ひな形の版がすべて v1.1.1 でそろっているか確認してください。
+5. プロンプト・計算スクリプト・台帳ひな形の版がすべて v2.1 でそろっているか確認してください。
 6. 計算スクリプト limit-log-calc.js が実行できるか（Node.jsの実行環境があるか）を確認してください。実行できない場合は、計算は参考計算として扱う旨を報告してください。
 7. 台帳ファイルを作成し、いったん閉じてから開き直しても内容が保たれているか（永続化）を確認してください。
 8. manifest.json と照合する自己チェックを行い、ファイルが全部そろっているかを報告してください。manifest.json の照合対象は、manifest.json 自身と LOADER.md を除く7ファイルです。
