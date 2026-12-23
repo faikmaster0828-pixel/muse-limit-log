@@ -2,11 +2,11 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "9852f0edd6e2cb85f8188542b05a1604291d4784e1b50855ff71d78075a7185e"
+   "sha256": "d64ac302e15300bf0dd37c01cf527a1f652ff07b39aca86d363c9b5e80052438"
   },
   {
-   "path": "PROMPT-v2.2.md",
-   "sha256": "b1586190349502afe452ce976d2d47b6bc319c454bdeac81c0c65c9df65b084f"
+   "path": "PROMPT-v2.3.md",
+   "sha256": "005c2b763909e234fac2f24b71ae70afe21fb7f0f90cbc2584ce858caa1b3486"
   },
   {
    "path": "limit-log-calc.js",
@@ -25,17 +25,17 @@
    "sha256": "c2d081d364b188c1f67d6fc59d552f97f483ea58cafd8ddfb99e73ed79995b87"
   },
   {
-   "path": "CHANGELOG-v2.2.md",
-   "sha256": "144e9a3c11ecb399d34b6ea5bbb0f3e23a48380acf9b024648386f82789fcc6a"
+   "path": "CHANGELOG-v2.3.md",
+   "sha256": "6048cd077d23e48835d6e5585b08678c2e1c1a44ac2dfca0fe54b7c73cc74ef7"
   },
   {
    "path": "HOW-TO-USE.md",
-   "sha256": "ea2d06ab8bc530647ed85e7a816c07969704a49158ae1589c7369dade4643c28"
+   "sha256": "5524375fc007ae18120bb9c2db3799f5c353a3a97b1a1e13dd9c6229d48c89be"
   }
  ],
- "generated_at": "2026-12-23T18:34:57+09:00",
+ "generated_at": "2026-12-23T19:51:44+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "2.2"
+ "version": "2.3"
 }
