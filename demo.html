@@ -1,259 +1,189 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIMIT LOG ダッシュボード</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=420">
+<title>LIMIT LOG — Dashboard</title>
 <style>
-  /* ============================================================
-     LIMIT LOG dashboard v1.2 app
-     Design: smartphone app dashboard. Light background,
-     large rounded white cards, soft shadows, big numbers,
-     circular remaining gauge. One accent gradient.
-     Single file, system fonts only, no external assets.
-     ============================================================ */
-  :root{
-    --bg:#edf0f5;
-    --card:#ffffff;
-    --ink:#1c2430;
-    --ink-soft:#5b6a7d;
-    --ink-faint:#93a1b3;
-    --line:#e3e8ef;
-    --accent:#2563eb;
-    --accent2:#06b6d4;
-    --amber:#b97d06;
-    --amber-bg:#fdf3d7;
-    --red:#d92d20;
-    --red-bg:#fdecea;
-    --ok:#0e8a4d;
-    --ok-bg:#e5f6ee;
-    --shadow:0 2px 6px rgba(28,36,48,.06), 0 14px 30px rgba(28,36,48,.07);
-  }
-  *{box-sizing:border-box; margin:0; padding:0;}
-  body{
-    background:var(--bg);
-    color:var(--ink);
-    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",-apple-system,"Segoe UI",sans-serif;
-    font-variant-numeric:tabular-nums;
-    font-size:14px; line-height:1.7;
-    padding:22px 16px 34px; max-width:480px; margin:0 auto;
-    -webkit-font-smoothing:antialiased;
-  }
-
-  /* ---------- header ---------- */
-  header{padding:4px 6px 18px;}
-  .app-kicker{font-size:10px; letter-spacing:.3em; color:var(--accent); font-weight:700;}
-  .app-title{font-size:30px; font-weight:800; letter-spacing:.06em; line-height:1.25; margin-top:2px;}
-  .app-meta{font-size:12px; color:var(--ink-soft); margin-top:6px;}
-  .app-meta b{color:var(--ink);}
-  .app-meta .chip{display:inline-block; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:1px 10px; font-size:11px; font-weight:700; color:var(--ink-soft); margin-right:6px;}
-
-  .update-note{display:none; background:var(--amber-bg); color:var(--amber); border-radius:14px; padding:10px 14px; font-size:12.5px; font-weight:600; margin-bottom:14px;}
-  .update-note:not(:empty){display:block;}
-
-  /* ---------- cards & sections ---------- */
-  section.card{
-    background:var(--card); border-radius:22px; box-shadow:var(--shadow);
-    padding:18px 18px 16px; margin-bottom:14px;
-  }
-  .sec-head{display:flex; align-items:baseline; gap:8px; margin-bottom:12px;}
-  .sec-head .no{font-size:11px; font-weight:800; color:var(--accent); letter-spacing:.08em;}
-  .sec-head .ttl{font-size:15px; font-weight:800; letter-spacing:.04em;}
-  .sec-head .en{margin-left:auto; font-size:9px; letter-spacing:.18em; color:var(--ink-faint); font-weight:700;}
-
-  /* ---------- target ---------- */
-  .plan-name{font-size:26px; font-weight:800; line-height:1.3;}
-  .plan-sub{font-size:12px; color:var(--ink-soft); margin-top:2px;}
-
-  /* ---------- gauge ---------- */
-  .gauge-flex{display:flex; align-items:center; gap:18px;}
-  .gauge-ring{flex:none; transform:rotate(-90deg);}
-  .gauge-ring .ring-bg{stroke:var(--line);}
-  .gauge-ring .ring-fg{stroke:url(#gg);}
-  .gauge-nums{min-width:0;}
-  .gauge-main{font-size:38px; font-weight:800; line-height:1.15; letter-spacing:.01em;}
-  .gauge-unit{font-size:11.5px; color:var(--ink-soft); margin-top:3px;}
-  .gauge-note{font-size:11.5px; color:var(--ink-soft); line-height:1.8; margin-top:14px; background:#f6f8fb; border-radius:12px; padding:10px 12px;}
-
-  /* ---------- big numbers / rows ---------- */
-  .recovery-time{font-size:32px; font-weight:800; line-height:1.25;}
-  .recovery-sub{font-size:12px; color:var(--ink-soft); margin-top:6px; line-height:1.85;}
-
-  .t-row{display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:9px 0; border-bottom:1px solid var(--line);}
-  .t-row:last-of-type{border-bottom:none;}
-  .t-name{font-size:13.5px; font-weight:700;}
-  .t-name small{display:block; color:var(--ink-soft); font-weight:400; font-size:11px; margin-top:1px;}
-  .t-val{font-size:19px; font-weight:800; text-align:right; white-space:nowrap;}
-  .t-val small{color:var(--ink-soft); font-weight:600; font-size:10.5px; margin-left:3px;}
-  .tag{font-size:9.5px; color:#fff; background:linear-gradient(90deg, var(--accent), var(--accent2)); border-radius:999px; padding:1px 8px; margin-left:7px; vertical-align:2px; font-weight:700;}
-
-  /* ---------- daily bars ---------- */
-  .d-row{display:flex; align-items:center; gap:10px; font-size:12px; padding:3px 0;}
-  .d-date{color:var(--ink-soft); width:38px; flex:none; font-weight:600;}
-  .d-track{flex:1; height:10px; background:var(--line); border-radius:999px; overflow:hidden;}
-  .d-fill{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg, var(--accent), var(--accent2));}
-  .d-row.prev .d-fill{background:#c3cedd;}
-  .d-val{font-weight:800; min-width:24px; text-align:right;}
-  .d-row.prev .d-val{color:var(--ink-soft);}
-  .legend{font-size:11px; color:var(--ink-soft); margin-top:10px;}
-  .legend .sw{display:inline-block; width:10px; height:10px; border-radius:3px; margin:0 3px 0 8px; vertical-align:-1px;}
-  .legend .sw-recent{background:linear-gradient(90deg, var(--accent), var(--accent2));}
-  .legend .sw-prev{background:#c3cedd;}
-
-  /* ---------- fold ---------- */
-  details.fold summary{list-style:none; cursor:pointer;}
-  details.fold summary::-webkit-details-marker{display:none;}
-  details.fold summary .sec-head{margin-bottom:0;}
-  .fold-hint{font-size:11px; color:var(--accent); white-space:nowrap; margin-left:10px; font-weight:700;}
-  details.fold[open ] summary .sec-head{margin-bottom:12px;}
-  details.fold[open ] .fold-hint .open-lbl{display:none;}
-  details.fold:not([open ]) .fold-hint .close-lbl{display:none;}
-
-  /* ---------- error history table ---------- */
-  table.err{width:100%; border-collapse:collapse; font-size:12px;}
-  table.err th, table.err td{padding:7px 5px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; line-height:1.6;}
-  table.err tr:last-child td{border-bottom:none;}
-  table.err th{color:var(--ink-faint); font-size:10.5px; letter-spacing:.06em;}
-  .pill{display:inline-block; font-size:10.5px; font-weight:800; white-space:nowrap; border-radius:999px; padding:1px 9px;}
-  .pill.err7d{color:var(--red); background:var(--red-bg);}
-  .pill.err24h{color:var(--amber); background:var(--amber-bg);}
-  .pill.other{color:var(--ink-soft); background:#eef1f5;}
-
-  /* ---------- reliability ---------- */
-  .rel-row{font-size:12px; padding:7px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:14px; line-height:1.65;}
-  .rel-row:last-child{border-bottom:none;}
-  .rel-row .k{color:var(--ink-soft); white-space:nowrap; font-weight:600;}
-  .rel-row .v{text-align:right;}
-  .warn{color:var(--amber); font-weight:700;}
-  .bad{color:var(--red); font-weight:700;}
-  .ok{color:var(--ok); font-weight:700;}
-
-  footer{font-size:11px; color:var(--ink-faint); line-height:1.8; padding:6px 6px 0;}
-  footer .foot-brand{letter-spacing:.18em; font-size:9.5px; font-weight:700;}
-
-  @media (prefers-reduced-motion: reduce){
-    *,*::before,*::after{animation:none !important; transition:none !important;}
-  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#02040a; font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; color:#e8eefc; }
+  .phone { width:420px; margin:0 auto; background:linear-gradient(180deg,#070d1d 0%,#050a16 100%); padding:14px 16px 0; }
+  .statusbar { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:600; color:#cdd8f2; padding:2px 4px 10px; }
+  .statusbar .icons { color:#8fa3c8; font-size:11px; letter-spacing:2px; }
+  header { padding:2px 2px 12px; }
+  .logo-row { display:flex; align-items:center; gap:9px; }
+  .logo-row h1 { font-size:25px; font-weight:800; letter-spacing:.5px; }
+  .live { margin-left:auto; display:flex; align-items:center; gap:5px; border:1px solid #22c55e; color:#4ade80; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; }
+  .live .dot { width:6px; height:6px; border-radius:50%; background:#4ade80; }
+  .gear { color:#8fa3c8; font-size:17px; margin-left:8px; }
+  .subtitle { font-size:15.5px; font-weight:600; margin-top:7px; }
+  .calc-line { font-size:11px; color:#7186ad; margin-top:3px; }
+  .card { background:#0b1425; border:1px solid #1c2a44; border-radius:18px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:14.5px; font-weight:700; }
+  .card .hsub { font-size:10.5px; color:#7186ad; margin-top:2px; }
+  .hero-flex { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .ring-wrap { position:relative; width:178px; height:178px; flex:none; }
+  .ring-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .ring-num { font-size:33px; font-weight:800; letter-spacing:-.5px; }
+  .ring-unit { font-size:11px; color:#8fa3c8; line-height:1.35; text-align:center; }
+  .ring-chip { margin-top:6px; font-size:10px; font-weight:700; color:#0a1120; background:#4ade80; border-radius:999px; padding:2px 9px; }
+  .hero-rows { flex:1; }
+  .hrow { display:flex; justify-content:space-between; align-items:baseline; padding:6.5px 0; border-bottom:1px solid #16223c; }
+  .hrow:last-child { border-bottom:none; }
+  .hrow .k { font-size:10.5px; color:#9db1d6; display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .hrow .v { font-size:14px; font-weight:700; white-space:nowrap; }
+  .cdot { width:7px; height:7px; border-radius:50%; display:inline-block; flex:none; }
+  .cap-note { font-size:10px; color:#5b6b8c; margin-top:8px; line-height:1.5; }
+  .legend { display:flex; gap:14px; font-size:10.5px; color:#9db1d6; margin-top:8px; }
+  .legend .sw { display:inline-block; width:16px; height:0; border-top:3px solid #4ade80; vertical-align:middle; margin-right:5px; border-radius:2px; }
+  .legend .sw2 { border-top:2.5px dashed #fbbf24; }
+  .bars { display:flex; align-items:flex-end; gap:6px; margin-top:10px; }
+  .bar-col { flex:1; display:flex; flex-direction:column; align-items:center; gap:5px; }
+  .bar-val { font-size:11px; font-weight:700; }
+  .bar { width:30px; border-radius:6px 6px 3px 3px; }
+  .bar-day { font-size:9.5px; color:#5b6b8c; white-space:nowrap; }
+  .daily-sum { font-size:11px; color:#9db1d6; margin-top:10px; border-top:1px solid #16223c; padding-top:9px; }
+  .brow { padding:10px 0; border-bottom:1px solid #16223c; }
+  .brow:last-child { border-bottom:none; padding-bottom:2px; }
+  .brow-top { display:flex; justify-content:space-between; align-items:baseline; }
+  .brow .bk { font-size:12.5px; font-weight:700; display:flex; gap:6px; align-items:flex-start; }
+  .bk-lines { display:flex; flex-direction:column; gap:1px; }
+  .bk-lines .sub { font-size:11px; font-weight:600; color:#9db1d6; }
+  .brow .bv { font-size:12px; color:#9db1d6; }
+  .brow .bv b { color:#e8eefc; font-size:13.5px; }
+  .pbar { height:6px; background:#16223c; border-radius:3px; margin-top:7px; overflow:hidden; }
+  .pfill { height:100%; border-radius:3px; }
+  .warn { background:#131022; border:1px solid #3a2f14; border-left:4px solid #fbbf24; border-radius:12px; padding:11px 13px; font-size:11px; line-height:1.65; color:#d8c690; margin-bottom:14px; }
+  footer { font-size:10px; color:#44557a; text-align:center; line-height:1.6; padding-bottom:10px; }
+  .tabbar { display:flex; border-top:1px solid #1c2a44; margin:4px -16px 0; padding:10px 30px 16px; background:#060b18; }
+  .tab { flex:1; text-align:center; font-size:10.5px; color:#5b6b8c; }
+  .tab .tic { font-size:17px; display:block; margin-bottom:2px; }
+  .tab.active { color:#4ade80; font-weight:700; }
 </style>
 </head>
 <body>
+<div class="phone">
+  <div class="statusbar"><span>07:50</span><span class="icons">▂▄▆ ● 78%</span></div>
+  <header>
+    <div class="logo-row">
+      <svg width="26" height="26" viewBox="0 0 26 26"><rect x="2" y="13" width="5.5" height="10" rx="1.5" fill="#4ade80"/><rect x="10.2" y="8" width="5.5" height="15" rx="1.5" fill="#22c55e"/><rect x="18.4" y="3" width="5.5" height="20" rx="1.5" fill="#86efac"/></svg>
+      <h1>LIMIT LOG</h1>
+      <span class="live"><span class="dot"></span>LIVE</span>
+      <span class="gear">⚙</span>
+    </div>
+    <div class="subtitle">AI Video Generation Limits (AI動画生成の上限)</div>
+    <div class="calc-line">Last calculated 2026-12-23 07:50 JST · Plan: Power (POWER-1) · 秒数制（H2）</div>
+  </header>
 
-<header>
-  <div class="app-kicker">GENERATION LIMIT TRACKER</div>
-  <div class="app-title">LIMIT LOG</div>
-  <div class="app-meta"><span class="chip">v1.1.1</span>評価時刻 <b>12/23 08:33</b></div>
-</header>
-<div class="update-note" id="updateNote"></div>
+  <section class="card">
+    <h2>168H Weekly Limit (週間制限)</h2>
+    <div class="hsub">TOTAL QUOTA (推定上限) — 956–1,229s</div>
+    <div class="hero-flex">
+      <div class="ring-wrap">
+        <svg width="178" height="178" viewBox="0 0 186 186">
+          <circle cx="93" cy="93" r="78" fill="none" stroke="#1b2947" stroke-width="13"/>
+          <circle cx="93" cy="93" r="78" fill="none" stroke="#4ade80" stroke-width="13" stroke-linecap="round"
+                  stroke-dasharray="111.7 490.1" transform="rotate(-90 93 93)"/>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-num">7–280</div>
+          <div class="ring-unit">seconds<br>remaining</div>
+          <div class="ring-chip">MAX 23% (最大)</div>
+        </div>
+      </div>
+      <div class="hero-rows">
+        <div class="hrow"><span class="k"><span class="cdot" style="background:#4ade80"></span>Remaining (持越しあり)</span><span class="v">7–280s</span></div>
+        <div class="hrow"><span class="k"><span class="cdot" style="background:#fbbf24"></span>Remaining (持越しなし)</span><span class="v">0–7s</span></div>
+        <div class="hrow"><span class="k"><span class="cdot" style="background:#64748b"></span>Used (168H)</span><span class="v">949s</span></div>
+        <div class="hrow"><span class="k"><span class="cdot" style="background:#38bdf8"></span>Quota (推定上限)</span><span class="v">956–1,229s</span></div>
+      </div>
+    </div>
+    <div class="cap-note">リングは上限の下限 L=1,229秒に対する残量の上限 280秒の割合。残量は上限推定の幅があるため、1つの数字ではなく区間で表示しています。</div>
+  </section>
 
-<!-- 1. プラン・区間 -->
-<section class="card">
-  <h2 class="sec-head"><span class="no">01</span><span class="ttl">現在の計測対象</span><span class="en">TARGET</span></h2>
-  <div class="plan-name">Power</div>
-  <div class="plan-sub">POWER-1 ・ 2026/12/18 17:44 開始</div>
-</section>
-
-<!-- 2. 週間残量ゲージ -->
-<section class="card">
-  <h2 class="sec-head"><span class="no">02</span><span class="ttl">週間残量</span><span class="en">WEEKLY REMAINING / 168H / H2</span></h2>
-  <div class="gauge-flex">
-    <svg class="gauge-ring" width="118" height="118" viewBox="0 0 118 118" role="img" aria-label="残量ゲージ">
+  <section class="card">
+    <h2>Recovery Forecast (回復予測)</h2>
+    <div class="hsub">168H window remaining, if no new generations (新規生成なしの場合)</div>
+    <svg width="360" height="196" viewBox="0 0 360 196" style="margin-top:6px">
       <defs>
-        <linearGradient id="gg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#2563eb"/>
-          <stop offset="1" stop-color="#06b6d4"/>
+        <linearGradient id="ag" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#4ade80" stop-opacity=".45"/>
+          <stop offset="100%" stop-color="#4ade80" stop-opacity=".03"/>
         </linearGradient>
       </defs>
-      <circle class="ring-bg" cx="59" cy="59" r="52" fill="none" stroke-width="11"/>
-      <circle class="ring-fg" cx="59" cy="59" r="52" fill="none" stroke-width="11" stroke-linecap="round" stroke-dasharray="74.4 999"/>
+      <line x1="34" y1="166.0" x2="348" y2="166.0" stroke="#1b2947" stroke-width="1"/><text x="29" y="169.5" fill="#5b6b8c" font-size="9" text-anchor="end">0</text><line x1="34" y1="107.5" x2="348" y2="107.5" stroke="#1b2947" stroke-width="1"/><text x="29" y="111.0" fill="#5b6b8c" font-size="9" text-anchor="end">500</text><line x1="34" y1="49.1" x2="348" y2="49.1" stroke="#1b2947" stroke-width="1"/><text x="29" y="52.6" fill="#5b6b8c" font-size="9" text-anchor="end">1,000</text>
+      <path d="M 34.0 133.3 L 86.3 125.1 L 138.7 102.4 L 243.3 102.4 L 348.0 22.3 L 348.0 166.0 L 34.0 166.0 Z" fill="url(#ag)"/>
+      <path d="M 34.0 165.2 L 86.3 157.0 L 138.7 134.3 L 243.3 134.3 L 348.0 54.2" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5 4"/>
+      <path d="M 34.0 133.3 L 86.3 125.1 L 138.7 102.4 L 243.3 102.4 L 348.0 22.3" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="34.0" cy="133.3" r="3" fill="#0a1120" stroke="#4ade80" stroke-width="2"/><circle cx="86.3" cy="125.1" r="3" fill="#0a1120" stroke="#4ade80" stroke-width="2"/><circle cx="138.7" cy="102.4" r="3" fill="#0a1120" stroke="#4ade80" stroke-width="2"/><circle cx="243.3" cy="102.4" r="3" fill="#0a1120" stroke="#4ade80" stroke-width="2"/><circle cx="348.0" cy="22.3" r="3" fill="#0a1120" stroke="#4ade80" stroke-width="2"/><circle cx="348.0" cy="54.2" r="3" fill="#0a1120" stroke="#fbbf24" stroke-width="2"/><text x="344.0" y="14.3" fill="#4ade80" font-size="11" font-weight="700" text-anchor="end">1,229s</text><text x="344.0" y="70.2" fill="#fbbf24" font-size="10" font-weight="600" text-anchor="end">956s</text><text x="34.0" y="180" fill="#5b6b8c" font-size="9.5" text-anchor="middle">Now</text><text x="86.3" y="180" fill="#5b6b8c" font-size="9.5" text-anchor="middle">+12h</text><text x="138.7" y="180" fill="#5b6b8c" font-size="9.5" text-anchor="middle">+24h</text><text x="243.3" y="180" fill="#5b6b8c" font-size="9.5" text-anchor="middle">+48h</text><text x="348.0" y="180" fill="#5b6b8c" font-size="9.5" text-anchor="middle">+72h</text><text x="34.0" y="192" fill="#3d4c6b" font-size="8.5" text-anchor="middle">12/23</text><text x="86.3" y="192" fill="#3d4c6b" font-size="8.5" text-anchor="middle">12/23</text><text x="138.7" y="192" fill="#3d4c6b" font-size="8.5" text-anchor="middle">12/24</text><text x="243.3" y="192" fill="#3d4c6b" font-size="8.5" text-anchor="middle">12/25</text><text x="348.0" y="192" fill="#3d4c6b" font-size="8.5" text-anchor="middle">12/26</text>
     </svg>
-    <div class="gauge-nums">
-      <div class="gauge-main">280〜7</div>
-      <div class="gauge-unit">秒（秒数制H2・持ち越しあり）</div>
+    <div class="legend"><span><span class="sw"></span>下限L基準（1,229s）</span><span><span class="sw sw2"></span>上限U基準（956s）</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Daily Usage (日別使用量)</h2>
+    <div class="hsub">Daily totals in seconds (直近7日)</div>
+    <div class="bars"><div class="bar-col">
+      <div class="bar-val" style="color:#e8eefc">194</div>
+      <div class="bar" style="height:31px;background:linear-gradient(180deg,#38bdf8,#38bdf899)"></div>
+      <div class="bar-day">12/17 木</div>
+    </div><div class="bar-col">
+      <div class="bar-val" style="color:#e8eefc">520</div>
+      <div class="bar" style="height:84px;background:linear-gradient(180deg,#fbbf24,#fbbf2499)"></div>
+      <div class="bar-day">12/18 金</div>
+    </div><div class="bar-col">
+      <div class="bar-val" style="color:#e8eefc">165</div>
+      <div class="bar" style="height:27px;background:linear-gradient(180deg,#4ade80,#4ade8099)"></div>
+      <div class="bar-day">12/19 土</div>
+    </div><div class="bar-col">
+      <div class="bar-val" style="color:#44557a">0</div>
+      <div class="bar" style="height:2px;background:linear-gradient(180deg,#26334f,#26334f99)"></div>
+      <div class="bar-day">12/20 日</div>
+    </div><div class="bar-col">
+      <div class="bar-val" style="color:#44557a">0</div>
+      <div class="bar" style="height:2px;background:linear-gradient(180deg,#26334f,#26334f99)"></div>
+      <div class="bar-day">12/21 月</div>
+    </div><div class="bar-col">
+      <div class="bar-val" style="color:#44557a">0</div>
+      <div class="bar" style="height:2px;background:linear-gradient(180deg,#26334f,#26334f99)"></div>
+      <div class="bar-day">12/22 火</div>
+    </div><div class="bar-col">
+      <div class="bar-val" style="color:#44557a">0</div>
+      <div class="bar" style="height:2px;background:linear-gradient(180deg,#26334f,#26334f99)"></div>
+      <div class="bar-day">12/23 水</div>
+    </div></div>
+    <div class="daily-sum">記録全期間の合計 1,229s（12/16–12/19に生成、12/20以降は成功生成なし）</div>
+  </section>
+
+  <section class="card">
+    <h2>Window Breakdown (枠別の内訳)</h2>
+    <div class="hsub">Usage, quota and remaining by window (窓別)</div>
+    <div class="brow">
+      <div class="brow-top"><span class="bk"><span class="cdot" style="background:#38bdf8"></span>24H Window (日次制限)</span><span class="bv">残量 <b>685s 以上</b></span></div>
+      <div class="pbar"><div class="pfill" style="width:0%;background:#38bdf8"></div></div>
+      <div class="bv" style="margin-top:6px;font-size:11.5px">使用量 0s · 上限 下限685s〜（上限は未確定）</div>
     </div>
+    <div class="brow">
+      <div class="brow-top"><span class="bk"><span class="cdot" style="background:#4ade80"></span><span class="bk-lines"><span>168H Window — Carryover</span><span class="sub">(持越しあり)</span></span></span><span class="bv">残量 <b>7–280s</b></span></div>
+      <div class="pbar"><div class="pfill" style="width:77%;background:#4ade80"></div></div>
+      <div class="bv" style="margin-top:6px;font-size:11.5px">使用量 949s · 上限 956–1,229s<br>（使用率 下限基準 77%）</div>
+    </div>
+    <div class="brow">
+      <div class="brow-top"><span class="bk"><span class="cdot" style="background:#fbbf24"></span><span class="bk-lines"><span>168H Window — No Carryover</span><span class="sub">(持越しなし)</span></span></span><span class="bv">残量 <b>0–7s</b></span></div>
+      <div class="pbar"><div class="pfill" style="width:96%;background:#fbbf24"></div></div>
+      <div class="bv" style="margin-top:6px;font-size:11.5px">使用量 165s · 上限 165–172s<br>（使用率 上限基準 96%）</div>
+    </div>
+  </section>
+
+  <div class="warn">⚠ 注意：168時間枠（持越しあり）の上限推定に矛盾があります（下限 1,229秒 ＞ 上限 956秒）。秒数制の単純な窓計算では説明しきれないため、残量は区間のまま表示しています。あわせて FREE-1 区間は開始日時が不明で、値は参考扱いです。</div>
+
+  <footer>LIMIT LOG v1.1.1 · 台帳 61件（2026-12-16 00:47 〜 12-23 07:49）<br>表示はすべて実測記録からの計算値です</footer>
+  <div class="tabbar">
+    <div class="tab active"><span class="tic">◉</span>Overview</div>
+    <div class="tab"><span class="tic">▦</span>Models</div>
+    <div class="tab"><span class="tic">↺</span>History</div>
+    <div class="tab"><span class="tic">▤</span>Calc</div>
   </div>
-  <div class="gauge-note">現在の使用量は 949秒（確認済み下限 1229秒、上限の上限 956秒）。2026-12-22 20:49以降の探りで拒否依頼の秒数（7秒）を記録したため、残量は 280〜7秒と幅で出せるようになりました。ゲージは確認済み下限に対する残量下限の割合です。</div>
-</section>
-
-<!-- 3. 回復予測 -->
-<section class="card">
-  <h2 class="sec-head"><span class="no">03</span><span class="ttl">回復予測</span><span class="en">RECOVERY FORECAST</span></h2>
-  <div class="recovery-time">12/26 01:41</div>
-  <div class="recovery-sub">持ち越しなし（区間単独）の候補です。持ち越しありでは 12/23 08:33 が候補。どちらも「使用量が確認済み下限を下回る時刻」という下限基準の参考値で、回復が確認されたわけではありません。最新の探り（12/23 03:49）も403で未回復です。</div>
-</section>
-
-<!-- 4. 回復量予測 -->
-<section class="card">
-  <h2 class="sec-head"><span class="no">04</span><span class="ttl">回復量予測</span><span class="en">RECOVERY AMOUNT / 168H</span></h2>
-  <div class="t-row"><div class="t-name">現在<small>12/23 08:33 時点</small></div><div class="t-val">280〜7<small>秒</small></div></div><div class="t-row"><div class="t-name">+12時間<small>12/23 20:33 時点</small></div><div class="t-val">350〜77<small>秒</small></div></div><div class="t-row"><div class="t-name">+24時間<small>12/24 08:33 時点</small></div><div class="t-val">544〜271<small>秒</small></div></div><div class="t-row"><div class="t-name">+48時間<small>12/25 08:33 時点</small></div><div class="t-val">544〜271<small>秒</small></div></div><div class="t-row"><div class="t-name">+72時間<small>12/26 08:33 時点</small></div><div class="t-val">1229〜956<small>秒</small></div></div>
-  <div class="recovery-sub">この先72時間で、窓から抜ける生成の分だけ残量が増える見込みです。過去の生成が168時間窓から抜けていく分だけ使用量が減る前提で、各時点の残量区間を出した見通しです（新しい生成をしない前提）。残量の幅の出し方は週間ゲージと同じ約束です。上限の区間に矛盾（下限が上限より大きい）があるため、幅は下限基準〜上限基準の順でそのまま表示しています。</div>
-</section>
-
-<!-- 5. 日別生成グラフ -->
-<section class="card">
-  <h2 class="sec-head"><span class="no">05</span><span class="ttl">日別の生成数</span><span class="en">DAILY / LAST 14 DAYS</span></h2>
-  <div class="d-row prev"><span class="d-date">12/10</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row prev"><span class="d-date">12/11</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row prev"><span class="d-date">12/12</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row prev"><span class="d-date">12/13</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row prev"><span class="d-date">12/14</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row prev"><span class="d-date">12/15</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row prev"><span class="d-date">12/16</span><span class="d-track"><span class="d-fill" style="width:100.0%"></span></span><span class="d-val">35</span></div><div class="d-row"><span class="d-date">12/17</span><span class="d-track"><span class="d-fill" style="width:45.7%"></span></span><span class="d-val">16</span></div><div class="d-row"><span class="d-date">12/18</span><span class="d-track"><span class="d-fill" style="width:60.0%"></span></span><span class="d-val">21</span></div><div class="d-row"><span class="d-date">12/19</span><span class="d-track"><span class="d-fill" style="width:17.1%"></span></span><span class="d-val">6</span></div><div class="d-row"><span class="d-date">12/20</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row"><span class="d-date">12/21</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row"><span class="d-date">12/22</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div><div class="d-row"><span class="d-date">12/23</span><span class="d-track"><span class="d-fill" style="width:0.0%"></span></span><span class="d-val"></span></div>
-  <div class="legend">単位：本<span class="sw sw-prev"></span>前の7日間<span class="sw sw-recent"></span>今日を含む7日間</div>
-</section>
-
-<!-- 6. 上限エラー履歴（折りたたみ） -->
-<section class="card">
-  <details class="fold">
-    <summary><h2 class="sec-head"><span class="no">06</span><span class="ttl">上限エラー履歴</span><span class="en">ERROR HISTORY</span><span class="fold-hint"><span class="open-lbl">＋ 開く</span><span class="close-lbl">－ 閉じる</span></span></h2></summary>
-    <table class="err">
-      <tr><th>日時</th><th>分類</th><th>文言</th><th>回復</th></tr>
-      <tr><td>12/18 15:35</td><td><span class="pill err7d">7D</span></td><td>Your video limit for the last 7 days has been reached</td><td>課金後に生成再開</td></tr><tr><td>12/19 14:00</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/19 14:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/22 19:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/22 20:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/22 21:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/22 22:50</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/22 23:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 00:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 01:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 02:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 03:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 04:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 05:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 06:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr><tr><td>12/23 07:49</td><td><span class="pill err7d">7D</span></td><td>video_daily_budget_exhausted</td><td>未回復</td></tr>
-    </table>
-  </details>
-</section>
-
-<!-- 7. H1/H2/H3比較 -->
-<section class="card">
-  <h2 class="sec-head"><span class="no">07</span><span class="ttl">仮説別の残量</span><span class="en">HYPOTHESES / 168H</span></h2>
-  <div class="t-row"><div class="t-name">H1 本数制<small>生成件数で数える</small></div><div class="t-val">28〜0<small>本</small></div></div>
-  <div class="t-row"><div class="t-name">H2 秒数制<span class="tag">基本表示</span><small>実秒数の合計で数える</small></div><div class="t-val">280〜7<small>秒</small></div></div>
-  <div class="t-row"><div class="t-name">H3 重み付き秒数<small>参照画像あり×1.25（検証中の仮説）</small></div><div class="t-val">280〜8.75<small>加重秒</small></div></div>
-</section>
-
-<!-- 8. データ信頼性 -->
-<section class="card">
-  <h2 class="sec-head"><span class="no">08</span><span class="ttl">データ信頼性</span><span class="en">RELIABILITY</span></h2>
-  <div class="rel-row"><span class="k">台帳の記録範囲</span><span class="v">12/16 00:47 〜 12/23 07:49</span></div><div class="rel-row"><span class="k">総記録</span><span class="v">61件（成功・ボツ 45件）</span></div><div class="rel-row"><span class="k">モデル不明</span><span class="v">53件（モデル別推定には混ぜていない）</span></div><div class="rel-row"><span class="k">日時不明で除外</span><span class="v">2件（未裏付けバッチ21本・ISS分24本）</span></div><div class="rel-row"><span class="k">矛盾検出</span><span class="v"><span class="bad">[ NG ] POWER-1/168h/carryover/H1: 下限L > 上限U（記録漏れ・プラン変更・モデル変更・単位間違い・誤分類・仕様変更のいずれかの可能性） / POWER-1/168h/carryover/H2: 下限L > 上限U（記録漏れ・プラン変更・モデル変更・単位間違い・誤分類・仕様変更のいずれかの可能性） / POWER-1/168h/carryover/H3: 下限L > 上限U（記録漏れ・プラン変更・モデル変更・単位間違い・誤分類・仕様変更のいずれかの可能性）</span></span></div><div class="rel-row"><span class="k">警告</span><span class="v"><span class="warn">[ WARN ] 区間 FREE-1: 区間開始日時不明（推測で補完しない）</span></span></div><div class="rel-row"><span class="k">上限の上限（U）</span><span class="v">H2持ち越しあり 956秒（2026-12-22 20:49以降の探りで拒否依頼7秒を記録し確定。初期の拒否4件はコスト不明のまま）</span></div>
-</section>
-
-<footer>
-  数字はすべて本人の実測記録からの推定であり、公式の残量表示ではありません。<br>
-  <span class="foot-brand">LIMIT LOG ・ MEASURE FIRST, ESTIMATE SECOND</span>
-</footer>
-
-<script>
-/* Gauge main number count-up. Final text is restored to the
-   exact original string when done. */
-(function () {
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  var el = document.querySelector('.gauge-main');
-  if (!el) return;
-  var text = el.textContent.trim();
-  var m = text.match(/^([0-9]+(?:\.[0-9]+)?)([\s\S]*)$/);
-  if (!m) return;
-  var target = parseFloat(m[1]);
-  var decimals = (m[1].split('.')[1] || '').length;
-  el.textContent = '';
-  var num = document.createElement('span');
-  num.textContent = (0).toFixed(decimals);
-  var rest = document.createElement('span');
-  rest.textContent = m[2];
-  el.appendChild(num);
-  el.appendChild(rest);
-  var delay = 100, dur = 900, t0 = Date.now();
-  var timer = setInterval(function () {
-    var t = (Date.now() - t0 - delay) / dur;
-    if (t < 0) t = 0;
-    if (t >= 1) { num.textContent = m[1]; clearInterval(timer); return; }
-    var e = 1 - Math.pow(1 - t, 3);
-    num.textContent = (target * e).toFixed(decimals);
-  }, 16);
-})();
-</script>
-
+</div>
 </body>
 </html>
