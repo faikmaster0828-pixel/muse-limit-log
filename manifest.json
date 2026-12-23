@@ -2,11 +2,11 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "d64ac302e15300bf0dd37c01cf527a1f652ff07b39aca86d363c9b5e80052438"
+   "sha256": "b78a790693852c20f38bee8e92c8340060824db6dc5dadb065890b3af31a333f"
   },
   {
    "path": "PROMPT-v2.3.md",
-   "sha256": "005c2b763909e234fac2f24b71ae70afe21fb7f0f90cbc2584ce858caa1b3486"
+   "sha256": "d7a8d0c1f37c39c1c8de70fcb1210028f1ae7f40abbd86b9144c82f902a8ddff"
   },
   {
    "path": "limit-log-calc.js",
@@ -26,14 +26,14 @@
   },
   {
    "path": "CHANGELOG-v2.3.md",
-   "sha256": "6048cd077d23e48835d6e5585b08678c2e1c1a44ac2dfca0fe54b7c73cc74ef7"
+   "sha256": "0d24fa55877dd095a25900e2e601b7d7dfe080795c1469c07d7ecdce2533de23"
   },
   {
    "path": "HOW-TO-USE.md",
    "sha256": "5524375fc007ae18120bb9c2db3799f5c353a3a97b1a1e13dd9c6229d48c89be"
   }
  ],
- "generated_at": "2026-12-23T19:51:44+09:00",
+ "generated_at": "2026-12-23T19:52:37+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
