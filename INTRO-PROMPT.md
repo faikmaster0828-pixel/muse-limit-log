@@ -1,10 +1,3 @@
-# LIMIT LOG v2.5 導入プロンプト
-
-v2.5からの導入方法です。下のプロンプトをコピーして、自分の Muse のチャットに貼るだけです。Muse がこのリポジトリからスキル一式を取得し、セットアップまで進めます。
-
-従来の「全文プロンプトを貼る」方式（v2.3以前）とは違い、会話に常時載るのはスキル本体だけになります。仕様の正本は `PROMPT-v2.5.md` です。
-
-```
 LIMIT LOG v2.5 を導入してください。
 
 これは、Museの動画生成上限（あとどれくらい作れるか、いつ回復するか）を、自分の生成記録から推定する計測ツールです。公式の上限値・回復時刻は非公開で、このツールが出す数字はすべて実測からの推定です。
@@ -14,6 +7,7 @@ GitHub の faikmaster0828-pixel/muse-limit-log から、次のファイルを取
 ・skill/SKILL.md
 ・skill/references/（calc-and-hypotheses.md／dashboard.md／reporting.md／policies.md）
 ・skill/scripts/（limit-log-calc.js／build-dashboard.js）
+・skill/dashboard-template.html
 
 【配置とセットアップ】
 1. 取得した一式を、あなたのカスタムスキル置き場に「limit-log」という名前で配置してください（skill/ の中身が、そのままスキルの中身になります）。
@@ -27,4 +21,3 @@ GitHub の faikmaster0828-pixel/muse-limit-log から、次のファイルを取
 ・台帳に入れるのは匿名IDと生成の記録だけです。私の氏名・メールアドレス・決済情報を、台帳にも報告にも入れないでください。
 ・計算スクリプトは外部へ送信しません。ファイルの取得以外の通信はしないでください。
 ・記録の停止や削除は、私が頼んだ時だけにしてください。
-```
