@@ -2,11 +2,43 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "b78a790693852c20f38bee8e92c8340060824db6dc5dadb065890b3af31a333f"
+   "sha256": "a83bc56cc6301b28dae88cf26ca6b6af7dd4e18837d88734b7aed89e2ea1eb3c"
   },
   {
-   "path": "PROMPT-v2.3.md",
-   "sha256": "d7a8d0c1f37c39c1c8de70fcb1210028f1ae7f40abbd86b9144c82f902a8ddff"
+   "path": "INTRO-PROMPT.md",
+   "sha256": "b9e8b39c35a311ccc2a52f7b5539ef5ca07ffc9b1187362b7ef49548edd401e4"
+  },
+  {
+   "path": "PROMPT-v2.5.md",
+   "sha256": "03ccd714afc691e7f11e3fe910e9b4407d508b3e3cc59a0eb4d2efbc297bb025"
+  },
+  {
+   "path": "skill/SKILL.md",
+   "sha256": "2f60a93c04b09b3f0257837af8a32998e6273a384604de129721db458415df54"
+  },
+  {
+   "path": "skill/references/calc-and-hypotheses.md",
+   "sha256": "537bba367fb10644f51b4edde84526c170dfe2269b4b541a796073b67bb16dc9"
+  },
+  {
+   "path": "skill/references/dashboard.md",
+   "sha256": "ca87c47931b7a2cb50ca4cec045a7ac73ec9a8df5dcfd7c06e69f96cbe112861"
+  },
+  {
+   "path": "skill/references/reporting.md",
+   "sha256": "c6f8bf0a62678f61fb15fc1908afffe2b44e2ea59f5ddb2d0368fa85c215d2f3"
+  },
+  {
+   "path": "skill/references/policies.md",
+   "sha256": "c0f3887ef2e7b24fd0730d15697d4a10a0812ce3f45271b743d2a8cad9372402"
+  },
+  {
+   "path": "skill/scripts/limit-log-calc.js",
+   "sha256": "53f3297a1d8d4c4c65bedd53341fd1c20b397ff09467ecbcff9ad27eb37d4c86"
+  },
+  {
+   "path": "skill/scripts/build-dashboard.js",
+   "sha256": "3556b25ca954ca65727e71886054116ca2a901ddecc6485753dfb8772bc627f9"
   },
   {
    "path": "limit-log-calc.js",
@@ -25,17 +57,17 @@
    "sha256": "c2d081d364b188c1f67d6fc59d552f97f483ea58cafd8ddfb99e73ed79995b87"
   },
   {
-   "path": "CHANGELOG-v2.3.md",
-   "sha256": "0d24fa55877dd095a25900e2e601b7d7dfe080795c1469c07d7ecdce2533de23"
+   "path": "CHANGELOG-v2.5.md",
+   "sha256": "cce88cca08a58a5712079d54bb646f91d7f41bd82a9fdc4716accaa1695f8c97"
   },
   {
    "path": "HOW-TO-USE.md",
    "sha256": "5524375fc007ae18120bb9c2db3799f5c353a3a97b1a1e13dd9c6229d48c89be"
   }
  ],
- "generated_at": "2026-12-23T19:52:37+09:00",
+ "generated_at": "2026-12-25T07:35:31+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "2.3"
+ "version": "2.5"
 }
