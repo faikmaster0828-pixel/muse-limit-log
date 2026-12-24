@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIMIT LOG ダッシュボード</title>
+<style>
+  /* ============================================================
+     LIMIT LOG dashboard v1.1.1 app
+     Design: smartphone app dashboard. Light background,
+     large rounded white cards, soft shadows, big numbers,
+     circular remaining gauge. One accent gradient.
+     Single file, system fonts only, no external assets.
+     ============================================================ */
+  :root{
+    --bg:#edf0f5;
+    --card:#ffffff;
+    --ink:#1c2430;
+    --ink-soft:#5b6a7d;
+    --ink-faint:#93a1b3;
+    --line:#e3e8ef;
+    --accent:#2563eb;
+    --accent2:#06b6d4;
+    --amber:#b97d06;
+    --amber-bg:#fdf3d7;
+    --red:#d92d20;
+    --red-bg:#fdecea;
+    --ok:#0e8a4d;
+    --ok-bg:#e5f6ee;
+    --shadow:0 2px 6px rgba(28,36,48,.06), 0 14px 30px rgba(28,36,48,.07);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",-apple-system,"Segoe UI",sans-serif;
+    font-variant-numeric:tabular-nums;
+    font-size:14px; line-height:1.7;
+    padding:22px 16px 34px; max-width:480px; margin:0 auto;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- header ---------- */
+  header{padding:4px 6px 18px;}
+  .app-kicker{font-size:10px; letter-spacing:.3em; color:var(--accent); font-weight:700;}
+  .app-title{font-size:30px; font-weight:800; letter-spacing:.06em; line-height:1.25; margin-top:2px;}
+  .app-meta{font-size:12px; color:var(--ink-soft); margin-top:6px;}
+  .app-meta b{color:var(--ink);}
+  .app-meta .chip{display:inline-block; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:1px 10px; font-size:11px; font-weight:700; color:var(--ink-soft); margin-right:6px;}
+
+  .update-note{display:none; background:var(--amber-bg); color:var(--amber); border-radius:14px; padding:10px 14px; font-size:12.5px; font-weight:600; margin-bottom:14px;}
+  .update-note:not(:empty){display:block;}
+
+  /* ---------- cards & sections ---------- */
+  section.card{
+    background:var(--card); border-radius:22px; box-shadow:var(--shadow);
+    padding:18px 18px 16px; margin-bottom:14px;
+  }
+  .sec-head{display:flex; align-items:baseline; gap:8px; margin-bottom:12px;}
+  .sec-head .no{font-size:11px; font-weight:800; color:var(--accent); letter-spacing:.08em;}
+  .sec-head .ttl{font-size:15px; font-weight:800; letter-spacing:.04em;}
+  .sec-head .en{margin-left:auto; font-size:9px; letter-spacing:.18em; color:var(--ink-faint); font-weight:700;}
+
+  /* ---------- target ---------- */
+  .plan-name{font-size:26px; font-weight:800; line-height:1.3;}
+  .plan-sub{font-size:12px; color:var(--ink-soft); margin-top:2px;}
+
+  /* ---------- gauge ---------- */
+  .gauge-flex{display:flex; align-items:center; gap:18px;}
+  .gauge-ring{flex:none; transform:rotate(-90deg);}
+  .gauge-ring .ring-bg{stroke:var(--line);}
+  .gauge-ring .ring-fg{stroke:url(#gg);}
+  .gauge-nums{min-width:0;}
+  .gauge-main{font-size:38px; font-weight:800; line-height:1.15; letter-spacing:.01em;}
+  .gauge-unit{font-size:11.5px; color:var(--ink-soft); margin-top:3px;}
+  .gauge-note{font-size:11.5px; color:var(--ink-soft); line-height:1.8; margin-top:14px; background:#f6f8fb; border-radius:12px; padding:10px 12px;}
+
+  /* ---------- big numbers / rows ---------- */
+  .recovery-time{font-size:32px; font-weight:800; line-height:1.25;}
+  .recovery-sub{font-size:12px; color:var(--ink-soft); margin-top:6px; line-height:1.85;}
+
+  .t-row{display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:9px 0; border-bottom:1px solid var(--line);}
+  .t-row:last-of-type{border-bottom:none;}
+  .t-name{font-size:13.5px; font-weight:700;}
+  .t-name small{display:block; color:var(--ink-soft); font-weight:400; font-size:11px; margin-top:1px;}
+  .t-val{font-size:19px; font-weight:800; text-align:right; white-space:nowrap;}
+  .t-val small{color:var(--ink-soft); font-weight:600; font-size:10.5px; margin-left:3px;}
+  .tag{font-size:9.5px; color:#fff; background:linear-gradient(90deg, var(--accent), var(--accent2)); border-radius:999px; padding:1px 8px; margin-left:7px; vertical-align:2px; font-weight:700;}
+
+  /* ---------- daily bars ---------- */
+  .d-row{display:flex; align-items:center; gap:10px; font-size:12px; padding:3px 0;}
+  .d-date{color:var(--ink-soft); width:38px; flex:none; font-weight:600;}
+  .d-track{flex:1; height:10px; background:var(--line); border-radius:999px; overflow:hidden;}
+  .d-fill{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg, var(--accent), var(--accent2));}
+  .d-row.prev .d-fill{background:#c3cedd;}
+  .d-val{font-weight:800; min-width:24px; text-align:right;}
+  .d-row.prev .d-val{color:var(--ink-soft);}
+  .legend{font-size:11px; color:var(--ink-soft); margin-top:10px;}
+  .legend .sw{display:inline-block; width:10px; height:10px; border-radius:3px; margin:0 3px 0 8px; vertical-align:-1px;}
+  .legend .sw-recent{background:linear-gradient(90deg, var(--accent), var(--accent2));}
+  .legend .sw-prev{background:#c3cedd;}
+
+  /* ---------- fold ---------- */
+  details.fold summary{list-style:none; cursor:pointer;}
+  details.fold summary::-webkit-details-marker{display:none;}
+  details.fold summary .sec-head{margin-bottom:0;}
+  .fold-hint{font-size:11px; color:var(--accent); white-space:nowrap; margin-left:10px; font-weight:700;}
+  details.fold[open ] summary .sec-head{margin-bottom:12px;}
+  details.fold[open ] .fold-hint .open-lbl{display:none;}
+  details.fold:not([open ]) .fold-hint .close-lbl{display:none;}
+
+  /* ---------- error history table ---------- */
+  table.err{width:100%; border-collapse:collapse; font-size:12px;}
+  table.err th, table.err td{padding:7px 5px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; line-height:1.6;}
+  table.err tr:last-child td{border-bottom:none;}
+  table.err th{color:var(--ink-faint); font-size:10.5px; letter-spacing:.06em;}
+  .pill{display:inline-block; font-size:10.5px; font-weight:800; white-space:nowrap; border-radius:999px; padding:1px 9px;}
+  .pill.err7d{color:var(--red); background:var(--red-bg);}
+  .pill.err24h{color:var(--amber); background:var(--amber-bg);}
+  .pill.other{color:var(--ink-soft); background:#eef1f5;}
+
+  /* ---------- reliability ---------- */
+  .rel-row{font-size:12px; padding:7px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:14px; line-height:1.65;}
+  .rel-row:last-child{border-bottom:none;}
+  .rel-row .k{color:var(--ink-soft); white-space:nowrap; font-weight:600;}
+  .rel-row .v{text-align:right;}
+  .warn{color:var(--amber); font-weight:700;}
+  .bad{color:var(--red); font-weight:700;}
+  .ok{color:var(--ok); font-weight:700;}
+
+  footer{font-size:11px; color:var(--ink-faint); line-height:1.8; padding:6px 6px 0;}
+  footer .foot-brand{letter-spacing:.18em; font-size:9.5px; font-weight:700;}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important; transition:none !important;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="app-kicker">GENERATION LIMIT TRACKER</div>
+  <div class="app-title">LIMIT LOG</div>
+  <div class="app-meta"><span class="chip">v{{VERSION}}</span>評価時刻 <b>{{EVALUATED_AT}}</b></div>
+</header>
+<div class="update-note" id="updateNote">{{UPDATE_NOTE}}</div>
+
+<!-- 1. プラン・区間 -->
+<section class="card">
+  <h2 class="sec-head"><span class="no">01</span><span class="ttl">現在の計測対象</span><span class="en">TARGET</span></h2>
+  <div class="plan-name">{{PLAN}}</div>
+  <div class="plan-sub">{{SEGMENT}} ・ {{SEGMENT_START}}</div>
+</section>
+
+<!-- 2. 週間残量ゲージ -->
+<section class="card">
+  <h2 class="sec-head"><span class="no">02</span><span class="ttl">週間残量</span><span class="en">WEEKLY REMAINING / 168H / H2</span></h2>
+  <div class="gauge-flex">
+    <svg class="gauge-ring" width="118" height="118" viewBox="0 0 118 118" role="img" aria-label="残量ゲージ">
+      <defs>
+        <linearGradient id="gg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#2563eb"/>
+          <stop offset="1" stop-color="#06b6d4"/>
+        </linearGradient>
+      </defs>
+      <circle class="ring-bg" cx="59" cy="59" r="52" fill="none" stroke-width="11"/>
+      <circle class="ring-fg" cx="59" cy="59" r="52" fill="none" stroke-width="11" stroke-linecap="round" stroke-dasharray="{{GAUGE_RING}} 999"/>
+    </svg>
+    <div class="gauge-nums">
+      <div class="gauge-main">{{GAUGE_MAIN}}</div>
+      <div class="gauge-unit">{{GAUGE_UNIT}}</div>
+    </div>
+  </div>
+  <div class="gauge-note">{{GAUGE_NOTE}}</div>
+</section>
+
+<!-- 3. 回復予測 -->
+<section class="card">
+  <h2 class="sec-head"><span class="no">03</span><span class="ttl">回復予測</span><span class="en">RECOVERY FORECAST</span></h2>
+  <div class="recovery-time">{{RECOVERY_MAIN}}</div>
+  <div class="recovery-sub">{{RECOVERY_SUB}}</div>
+</section>
+
+<!-- 4. 回復量予測 -->
+<section class="card">
+  <h2 class="sec-head"><span class="no">04</span><span class="ttl">回復量予測</span><span class="en">RECOVERY AMOUNT / 168H</span></h2>
+  {{FORECAST_ROWS}}
+  <div class="recovery-sub">{{FORECAST_NOTE}}</div>
+</section>
+
+<!-- 5. 日別生成グラフ -->
+<section class="card">
+  <h2 class="sec-head"><span class="no">05</span><span class="ttl">日別の生成数</span><span class="en">DAILY / LAST 14 DAYS</span></h2>
+  {{DAILY_BARS}}
+  <div class="legend">単位：本<span class="sw sw-prev"></span>前の7日間<span class="sw sw-recent"></span>今日を含む7日間</div>
+</section>
+
+<!-- 6. 上限エラー履歴（折りたたみ） -->
+<section class="card">
+  <details class="fold">
+    <summary><h2 class="sec-head"><span class="no">06</span><span class="ttl">上限エラー履歴</span><span class="en">ERROR HISTORY</span><span class="fold-hint"><span class="open-lbl">＋ 開く</span><span class="close-lbl">－ 閉じる</span></span></h2></summary>
+    <table class="err">
+      <tr><th>日時</th><th>分類</th><th>文言</th><th>回復</th></tr>
+      {{ERROR_HISTORY_ROWS}}
+    </table>
+  </details>
+</section>
+
+<!-- 7. H1/H2/H3比較 -->
+<section class="card">
+  <h2 class="sec-head"><span class="no">07</span><span class="ttl">仮説別の残量</span><span class="en">HYPOTHESES / 168H</span></h2>
+  <div class="t-row"><div class="t-name">H1 本数制<small>生成件数で数える</small></div><div class="t-val">{{H1_RANGE}}<small>{{H1_UNIT}}</small></div></div>
+  <div class="t-row"><div class="t-name">H2 秒数制<span class="tag">基本表示</span><small>実秒数の合計で数える</small></div><div class="t-val">{{H2_RANGE}}<small>{{H2_UNIT}}</small></div></div>
+  <div class="t-row"><div class="t-name">H3 重み付き秒数<small>参照画像あり×1.25（検証中の仮説）</small></div><div class="t-val">{{H3_RANGE}}<small>{{H3_UNIT}}</small></div></div>
+</section>
+
+<!-- 8. データ信頼性 -->
+<section class="card">
+  <h2 class="sec-head"><span class="no">08</span><span class="ttl">データ信頼性</span><span class="en">RELIABILITY</span></h2>
+  {{RELIABILITY_ROWS}}
+</section>
+
+<footer>
+  数字はすべて本人の実測記録からの推定であり、公式の残量表示ではありません。<br>
+  <span class="foot-brand">LIMIT LOG ・ MEASURE FIRST, ESTIMATE SECOND</span>
+</footer>
+
+<script>
+/* Gauge main number count-up. Final text is restored to the
+   exact original string when done. */
+(function () {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var el = document.querySelector('.gauge-main');
+  if (!el) return;
+  var text = el.textContent.trim();
+  var m = text.match(/^([0-9]+(?:\.[0-9]+)?)([\s\S]*)$/);
+  if (!m) return;
+  var target = parseFloat(m[1]);
+  var decimals = (m[1].split('.')[1] || '').length;
+  el.textContent = '';
+  var num = document.createElement('span');
+  num.textContent = (0).toFixed(decimals);
+  var rest = document.createElement('span');
+  rest.textContent = m[2];
+  el.appendChild(num);
+  el.appendChild(rest);
+  var delay = 100, dur = 900, t0 = Date.now();
+  var timer = setInterval(function () {
+    var t = (Date.now() - t0 - delay) / dur;
+    if (t < 0) t = 0;
+    if (t >= 1) { num.textContent = m[1]; clearInterval(timer); return; }
+    var e = 1 - Math.pow(1 - t, 3);
+    num.textContent = (target * e).toFixed(decimals);
+  }, 16);
+})();
+</script>
+
+</body>
+</html>

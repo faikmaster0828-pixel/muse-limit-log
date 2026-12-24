@@ -1,545 +1,492 @@
 #!/usr/bin/env node
 /*
- * LIMIT LOG v2.0 計算エンジン（自家用）
+ * LIMIT LOG v1.1.1 計算スクリプト
  *
- * 設計正本：design-v2-final-2026-12-23.md
- * 役割：イベント台帳JSON（schema_version 2.0）を入力し、保存せず毎回再計算する。
- *   - 制約ごと（video_24h / video_week）の区間推定を、仮説の「組み合わせ単位」で行う
- *   - 仮説の状態：生存 / 保留（矛盾グループ1件）/ 棄却（独立グループ2件以上）
- *   - token_week は仮説推定せず usage_reading の実測表示
- *   - 比例調査は調査専用。未検証の間は残量推定に使わない
+ * 役割：生成台帳（JSON）を正本として、Muse動画生成の上限と残量を推定する。
+ * 方式（最終構成 v1.1.1 ①計算仕様に準拠）：
+ *   - ローリング窓は24時間と168時間の2本立て。窓は (T-W, T]（開始を含まず終了を含む）。
+ *   - 3仮説を並走させる。H1=本数制、H2=秒数制、H3=重み付き秒数制。
+ *     H3の係数：複数シーン 1.0（二重計算の疑いのため1.5は採用しない）、
+ *     参照画像あり 1.25（検証用の仮置き）、実写系は係数対象外。
+ *   - 上限は点ではなく区間 [L, U] で保持する。
+ *     成功（およびボツ＝生成済み）で L = max(L, その生成を含めた窓内使用量)。
+ *     上限拒否で U = min(U, 拒否直前の使用量 + 拒否依頼のコスト)。
+ *     拒否依頼のコストが不明な場合は U を更新しない（使用量は参考情報として記録）。
+ *     L > U になったら矛盾として警告する（L = U は上限が1点に確定した状態で、矛盾ではない）。
+ *   - 拒否はエラー分類（24H/7D/TOKEN/REGION/CONTENT/OTHER/UNKNOWN）で振り分ける。
+ *     24Hの拒否は24時間窓だけ、7Dの拒否は168時間窓だけを更新する。流用はしない。
+ *     REGION/CONTENT は上限計算から除外。OTHER/UNKNOWN は保留（区間を更新しない）。
+ *     TOKEN は単位がトークンのため秒数系の区間には混ぜず、基準点として別掲する。
+ *   - プラン区間（FREE-1 / POWER-1 / MAXIMUM-1 …）ごとに独立推定する。
+ *     区間開始から窓の長さが経過していない間は「持ち越しあり／なし」の両方を計算する。
+ *   - ボツは消費に含める。失敗（生成未完了）は消費量不明として分離し、消費に数えない。
+ *   - 残量は区間 [Rmin, Rmax] で出す。Rmin = max(0, L-C)、Rmax = max(0, U-C)。
+ *     U が未確定なら Rmax は null（「上限不明」）。
+ *   - 作れる本数は「次の動画の条件」が指定された場合のみ floor で算出する。
+ *   - 回復予測：窓から生成が抜ける時刻を順にたどり、使用量が「確認済み下限L」
+ *     （作れたことが実績で確認できている量）を下回る最初の時刻を候補とする。
+ *     L が無い場合は U を閾値にする。拒否観測が無い等、根拠が不足する場合は「予測不可」。
+ *   - 回復量予測：現在・+12時間・+24時間・+48時間・+72時間の各時点について、
+ *     窓から抜けた生成を織り込んだ使用量から、残量と同じ約束で残量区間を出す
+ *     （新しい生成をしない前提の見通し）。既存の推定値には影響しない追加出力。
+ *   - U は排他的な上限として扱う（拒否は「使用量＋依頼コスト > 上限」を意味する）。
+ *     そのため H1（本数）の残量上限は ceil(U-C)-1 で切り下げる。
  *
- * 使い方（Node）： node limit-log-calc-v2.js <ledger.json> [--now <ISO8601>]
- * ブラウザ： <script> で読み込むと window.LimitLogV2.calculate(ledger, {now}) が使える。
- * 外部依存なし。
+ * 使い方：
+ *   node limit-log-calc.js <ledger.json> [--now <ISO8601>] [--next '{"seconds":30,"referenceImage":true}'] [--format json|summary|both]
+ *
+ * 外部依存なし（Node.js 標準のみ）。
  */
 'use strict';
 
-const ENGINE_VERSION = '2.0.0';
+const fs = require('fs');
+
 const HOUR = 3600 * 1000;
-const DAY = 24 * HOUR;
+const WINDOWS = [
+  { key: '24h', hours: 24, errorClass: '24H', label: '24時間制限' },
+  { key: '168h', hours: 168, errorClass: '7D', label: '週間制限（168時間）' },
+];
+const COEF = {
+  multiScene: 1.0,       // 複数シーン係数は v1.1.1 では 1.0（二重計算の疑い）
+  referenceImage: 1.25,  // 参照画像ありの検証用仮説係数
+  // 実写系は判定が曖昧なため係数対象外
+};
+const HYPOTHESES = ['H1', 'H2', 'H3'];
 
-// 重み付き秒数の係数（検証用の仮置き。design-v2-final 第5.1節）
-const COEF = { multiScene: 1.0, referenceImage: 1.25 };
-
-// プラン別週間トークン総量の既定参考値（未検証。台帳側にあればそちらを正とする）
-const DEFAULT_PLAN_TOKEN_TOTALS = { Free: 100000000, Power: 500000000, Maximum: 3000000000 };
-
-// ---------- 時刻（内部は UTC epoch ミリ秒） ----------
-function parseTime(v) {
-  if (v === null || v === undefined || v === '' || v === '不明') return null;
-  const t = Date.parse(v);
+// ---------- 時刻 ----------
+function parseTime(value) {
+  if (value === null || value === undefined || value === '' || value === '不明') return null;
+  const t = Date.parse(value);
   return Number.isNaN(t) ? null : t;
 }
 function fmtTime(ms) {
   if (ms === null || ms === undefined) return null;
-  const d = new Date(ms + 9 * HOUR); // 表示は JST に統一
+  // JST (+09:00) 表記に統一する
+  const d = new Date(ms + 9 * HOUR);
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}+09:00`;
 }
-function round(x) { return x === null || x === undefined ? null : Math.round(x * 1000) / 1000; }
 
-// ---------- 台帳の正規化（重複排除・訂正適用） ----------
-function normalizeLedger(ledger) {
-  const notes = [];
-  if (!ledger || typeof ledger !== 'object') throw new Error('台帳がオブジェクトではありません');
-  if (ledger.schema_version && ledger.schema_version !== '2.0') {
-    notes.push(`schema_version が "${ledger.schema_version}" です（このエンジンは 2.0 用）。移行が必要な可能性があります`);
-  }
-  const raw = Array.isArray(ledger.events) ? ledger.events : [];
-  const byId = new Map();
-  let duplicates = 0;
-  for (const ev of raw) {
-    if (!ev || !ev.id) { notes.push('id の無いイベントを除外しました'); continue; }
-    if (byId.has(ev.id)) { duplicates++; continue; } // 重複インポートは二重計上しない
-    byId.set(ev.id, JSON.parse(JSON.stringify(ev)));
-  }
-  // correction の適用（patch / void）。元のイベントは書き換えず、実効イベントを作る
-  const voided = new Set();
-  let patchCount = 0;
-  for (const ev of byId.values()) {
-    if (ev.type !== 'correction') continue;
-    const target = byId.get(ev.target_id);
-    if (!target) { notes.push(`correction ${ev.id}: 対象 ${ev.target_id} が見つかりません`); continue; }
-    if (ev.op === 'void') { voided.add(ev.target_id); }
-    else if (ev.op === 'patch' && ev.patch && typeof ev.patch === 'object') {
-      Object.assign(target, ev.patch); patchCount++;
-    }
-  }
-  const events = [];
-  for (const ev of byId.values()) {
-    if (ev.type === 'correction') continue;
-    if (voided.has(ev.id)) continue;
-    ev._t = ev.type === 'generation'
-      ? parseTime(ev.at !== undefined ? ev.at : (ev.requested_at || ev.completed_at))
-      : parseTime(ev.at);
-    events.push(ev);
-  }
-  events.sort((a, b) => {
-    if (a._t === null && b._t === null) return 0;
-    if (a._t === null) return 1;
-    if (b._t === null) return -1;
-    return a._t - b._t;
-  });
-  return { events, duplicates, voidedCount: voided.size, patchCount, notes };
-}
-
-// ---------- プラン履歴 ----------
-function planTimeline(events) {
-  const changes = events.filter((e) => e.type === 'plan_change' && e._t !== null)
-    .sort((a, b) => a._t - b._t);
-  let billingAnchor = null;
-  for (const c of changes) {
-    const ba = parseTime(c.billing_anchor);
-    if (ba !== null) { billingAnchor = ba; break; }
-  }
-  if (billingAnchor === null && changes.length) billingAnchor = changes[0]._t;
-  function planAt(t) {
-    let plan = null;
-    for (const c of changes) { if (c._t <= t) plan = c.to; else break; }
-    return plan;
-  }
-  function lastChangeAt(t) {
-    let at = null;
-    for (const c of changes) { if (c._t <= t) at = c._t; else break; }
-    return at;
-  }
-  return { changes, billingAnchor, planAt, lastChangeAt };
+// ---------- エラー分類（補助：台帳に errorClass があればそちらを正とする） ----------
+function classifyErrorText(text) {
+  if (!text) return 'UNKNOWN';
+  const t = String(text);
+  if (/last 7 days|7日|週間|weekly/i.test(t)) return '7D';
+  if (/video_daily_budget_exhausted/i.test(t)) return '7D'; // 実測上は7日上限として観測された文言（名称に daily を含む点に注意）
+  if (/24 ?hours|24時間|daily limit|1日/i.test(t)) return '24H';
+  if (/token/i.test(t)) return 'TOKEN';
+  if (/region|country|地域/i.test(t)) return 'REGION';
+  if (/content|policy|safety|内容/i.test(t)) return 'CONTENT';
+  return 'UNKNOWN';
 }
 
 // ---------- コスト ----------
-function genCost(g, costKind) {
-  const count = typeof g.count === 'number' && g.count > 0 ? g.count : 1;
-  if (costKind === 'count') return count;
-  if (g.sec === null || g.sec === undefined) return null;
-  // バッチ集計行（sec_is_total）は sec が合計秒数。それ以外は sec×count
-  const totalSec = g.sec_is_total === true ? Number(g.sec) : Number(g.sec) * count;
+function genCost(gen, hypothesis) {
+  const count = typeof gen.count === 'number' && gen.count > 0 ? gen.count : 1;
+  if (hypothesis === 'H1') return count;
+  const sec = gen.seconds;
+  if (sec === null || sec === undefined || sec === '不明') return null;
+  const totalSec = Number(sec);
   if (Number.isNaN(totalSec)) return null;
-  if (costKind === 'seconds') return totalSec;
-  // weighted
+  if (hypothesis === 'H2') return totalSec;
+  // H3: 重み付き秒数。バッチ行は総秒数に係数を掛ける（クリップ単位の属性が無い場合の近似）
   let k = 1.0;
-  if (g.multi_scene === true) k *= COEF.multiScene;
-  if (g.ref_image === true) k *= COEF.referenceImage;
+  if (gen.multiScene === 'あり') k *= COEF.multiScene;
+  if (gen.referenceImage === 'あり') k *= COEF.referenceImage;
+  // 実写系（gen.type）は係数対象外
   return totalSec * k;
 }
-function requestedCost(req, costKind) {
-  if (!req) return null;
-  if (costKind === 'count') return 1;
-  if (req.sec === null || req.sec === undefined) return null;
-  const s = Number(req.sec);
+function rejectedCost(gen, hypothesis) {
+  const r = gen.rejectedRequest;
+  if (!r) return null;
+  if (hypothesis === 'H1') return 1;
+  if (r.seconds === null || r.seconds === undefined || r.seconds === '不明') return null;
+  const s = Number(r.seconds);
   if (Number.isNaN(s) || s <= 0) return null;
-  if (costKind === 'seconds') return s;
+  if (hypothesis === 'H2') return s;
   let k = 1.0;
-  if (req.multi_scene === true) k *= COEF.multiScene;
-  if (req.ref_image === true) k *= COEF.referenceImage;
+  if (r.multiScene === 'あり') k *= COEF.multiScene;
+  if (r.referenceImage === 'あり') k *= COEF.referenceImage;
   return s * k;
 }
-function isConsumed(g) { return g.type === 'generation' && (g.result === 'success' || g.result === 'discarded'); }
+function isConsumed(gen) { return gen.result === '成功' || gen.result === 'ボツ'; }
+function isRejection(gen) { return gen.result === '上限拒否'; }
+function errorClassOf(gen) {
+  if (gen.errorClass && gen.errorClass !== '不明') return gen.errorClass;
+  return classifyErrorText(gen.errorText);
+}
 
-// ---------- 仮説の列挙（組み合わせ単位） ----------
-function enumerateHypotheses(constraint) {
-  const W = constraint === 'video_24h' ? 24 * HOUR : 168 * HOUR;
-  const costs = ['seconds', 'count', 'weighted'];
-  const acceptances = ['precheck', 'any_remaining'];
-  const hyps = [];
-  const push = (axes) => hyps.push({ constraint, windowMs: W, axes });
-  const windowKinds = constraint === 'video_24h' ? ['rolling', 'fixed'] : ['rolling', 'rolling_daily', 'fixed'];
-  for (const win of windowKinds) {
-    if (win === 'fixed') {
-      for (const anchor of ['billing', 'plan_change', 'first_use']) {
-        for (const handling of ['carryover', 'reset']) {
-          for (const cost of costs) for (const acc of acceptances) {
-            push({ window: win, anchor, plan_handling: handling, cost, acceptance: acc });
-          }
+// 窓 (t-W, t] 内の使用量
+function usageAt(consumed, t, windowMs, hypothesis, filterFn) {
+  let sum = 0;
+  let unknownCost = 0;
+  for (const g of consumed) {
+    if (filterFn && !filterFn(g)) continue;
+    const dt = g._t;
+    if (dt === null || dt <= t - windowMs || dt > t) continue;
+    const c = genCost(g, hypothesis);
+    if (c === null) { unknownCost++; continue; }
+    sum += c;
+  }
+  return { usage: sum, unknownCostRows: unknownCost };
+}
+
+// ---------- 区間推定 ----------
+function estimateForWindow({ segment, windowDef, variant, consumedAll, segmentEvents, now }) {
+  const W = windowDef.hours * HOUR;
+  const inSegment = (g) => g.segmentId === segment.id;
+  const usageFilter = variant === 'noCarryover' ? inSegment : (g) => g.segmentId !== null && g.segmentId !== undefined;
+  const out = {};
+  for (const H of HYPOTHESES) {
+    let L = null;
+    let U = null;
+    const rejectionNotes = [];
+    // 時系列順にイベントを処理する（成功・ボツは下限、対象分類の拒否は上限）
+    const events = segmentEvents
+      .filter((g) => g._t !== null)
+      .sort((a, b) => a._t - b._t);
+    for (const g of events) {
+      if (isConsumed(g)) {
+        const u = usageAt(consumedAll, g._t, W, H, usageFilter).usage;
+        if (L === null || u > L) L = u;
+      } else if (isRejection(g)) {
+        const cls = errorClassOf(g);
+        if (cls !== windowDef.errorClass) continue; // 他の制限の拒否は流用しない
+        const before = usageAt(consumedAll, g._t, W, H, usageFilter).usage;
+        const cost = rejectedCost(g, H);
+        if (cost === null) {
+          rejectionNotes.push({
+            at: fmtTime(g._t),
+            note: '拒否依頼のコスト不明のため上限の上限（U）は更新しない',
+            usageBefore: round(before),
+          });
+        } else {
+          const cand = before + cost;
+          if (U === null || cand < U) U = cand;
+          rejectionNotes.push({ at: fmtTime(g._t), note: 'Uを更新', usageBefore: round(before), rejectedCost: round(cost) });
         }
       }
-    } else {
-      for (const handling of ['carryover', 'reset']) {
-        for (const cost of costs) for (const acc of acceptances) {
-          push({ window: win, anchor: null, plan_handling: handling, cost, acceptance: acc });
-        }
-      }
     }
-  }
-  return hyps;
-}
-function hypId(h) {
-  const a = h.axes;
-  return [h.constraint, a.window, a.anchor || '-', a.plan_handling, a.cost, a.acceptance].join('/');
-}
-
-// ---------- 窓内の使用量（仮説の意味論で） ----------
-function makeUsageFn(ctx, hyp) {
-  const { consumed, timeline, firstUseAt, tzOffsetMs } = ctx;
-  const W = hyp.windowMs;
-  const a = hyp.axes;
-  function anchorAt(t) {
-    if (a.anchor === 'billing') return timeline.billingAnchor;
-    if (a.anchor === 'plan_change') return timeline.lastChangeAt(t) || timeline.billingAnchor;
-    if (a.anchor === 'first_use') return firstUseAt;
-    return null;
-  }
-  function dayIndex(ms) { return Math.floor((ms + tzOffsetMs) / DAY); }
-  return function usageAt(t, opts = {}) {
-    let sum = 0;
-    let unknown = 0;
-    const resetFloor = a.plan_handling === 'reset' ? timeline.lastChangeAt(t) : null;
-    let periodStart = null;
-    if (a.window === 'fixed') {
-      const anchor = anchorAt(t);
-      if (anchor === null || anchor === undefined) return { usage: 0, unknownCostRows: 0 };
-      periodStart = anchor + Math.floor((t - anchor) / W) * W;
-    }
-    const days = W / DAY;
-    for (const g of consumed) {
-      if (g._t === null) continue;
-      if (g._t > t) continue;
-      if (resetFloor !== null && g._t < resetFloor) continue;
-      if (opts.excludeId && g.id === opts.excludeId) continue;
-      let inside = false;
-      if (a.window === 'rolling') inside = g._t > t - W;
-      else if (a.window === 'rolling_daily') {
-        const di = dayIndex(g._t);
-        inside = di <= dayIndex(t) && di > dayIndex(t) - days;
-      } else { // fixed
-        inside = g._t >= periodStart;
-      }
-      if (!inside) continue;
-      const c = genCost(g, a.cost);
-      if (c === null) { unknown++; continue; }
-      sum += c;
-    }
-    return { usage: sum, unknownCostRows: unknown };
-  };
-}
-
-// ---------- 回復予測（仮説ごと） ----------
-function predictRecovery(ctx, hyp, usageAt, L, U, now) {
-  const threshold = L !== null ? L : U;
-  if (threshold === null) return { status: '予測不可', reason: '上限の下限・上限とも未確定', threshold: null, candidateAt: null };
-  const a = hyp.axes;
-  const cur = usageAt(now).usage;
-  if (cur < threshold) {
-    return { status: '回復見込みあり（現在使用量が閾値未満）', method: L !== null ? '下限基準' : '上限基準', threshold: round(threshold), candidateAt: fmtTime(now) };
-  }
-  if (a.window === 'fixed') {
-    const anchor = a.anchor === 'billing' ? ctx.timeline.billingAnchor
-      : a.anchor === 'plan_change' ? (ctx.timeline.lastChangeAt(now) || ctx.timeline.billingAnchor)
-      : ctx.firstUseAt;
-    if (anchor === null || anchor === undefined) return { status: '予測不可', reason: '起点が定まらない', threshold: round(threshold), candidateAt: null };
-    const next = anchor + (Math.floor((now - anchor) / hyp.windowMs) + 1) * hyp.windowMs;
-    return { status: '予測あり', method: '固定窓リセット', threshold: round(threshold), candidateAt: fmtTime(next) };
-  }
-  // ローリング系：窓から抜ける時刻をたどる
-  const batchInWindow = ctx.consumed.some((g) => g.batch === true && g._t !== null && g._t <= now && g._t > now - hyp.windowMs);
-  if (a.window === 'rolling') {
-    const exits = new Set();
-    for (const g of ctx.consumed) {
-      if (g._t === null || g.batch === true) continue; // バッチ行は正確な回復予測に使わない
-      const e = g._t + hyp.windowMs;
-      if (e > now) exits.add(e);
-    }
-    const times = [...exits].sort((x, y) => x - y);
-    for (const tc of times) {
-      if (usageAt(tc).usage < threshold) {
-        return { status: '予測あり', method: L !== null ? '下限基準' : '上限基準', threshold: round(threshold), candidateAt: fmtTime(tc), approximate: batchInWindow || undefined, note: batchInWindow ? '窓内にバッチ行があるため近似' : undefined };
-      }
-    }
-    return { status: '予測不可', reason: '窓内の生成がすべて抜けても閾値を下回らない', threshold: round(threshold), candidateAt: null };
-  }
-  // rolling_daily：日境界をたどる
-  const days = hyp.windowMs / DAY;
-  for (let d = 1; d <= days + 1; d++) {
-    const boundary = (Math.floor((now + ctx.tzOffsetMs) / DAY) + d) * DAY - ctx.tzOffsetMs;
-    if (usageAt(boundary).usage < threshold) {
-      return { status: '予測あり', method: '日単位ローリング', threshold: round(threshold), candidateAt: fmtTime(boundary), approximate: batchInWindow || undefined };
-    }
-  }
-  return { status: '予測不可', reason: '日境界をたどっても閾値を下回らない', threshold: round(threshold), candidateAt: null };
-}
-
-// ---------- 仮説の評価 ----------
-function evaluateHypothesis(ctx, hyp, now) {
-  const usageAt = makeUsageFn(ctx, hyp);
-  const a = hyp.axes;
-  let L = null, U = null, Lsrc = null, Usrc = null;
-  const groups = new Map(); // groupKey -> {L_source, U_source, instances:[{at, L, U}]}
-  let inContradiction = false;
-  const notes = [];
-  const relevant = ctx.events.filter((e) =>
-    (isConsumed(e) && e._t !== null) ||
-    (e.type === 'rejection' && e.scope === hyp.constraint && e._t !== null));
-  for (const e of relevant) {
-    if (isConsumed(e)) {
-      const u = usageAt(e._t).usage;
-      if (L === null || u > L) { L = u; Lsrc = e.id; }
-    } else { // rejection
-      const before = usageAt(e._t).usage;
-      if (a.acceptance === 'precheck') {
-        const rc = requestedCost(e.requested, a.cost);
-        if (rc === null) { notes.push({ at: fmtTime(e._t), id: e.id, note: '拒否依頼のコスト不明のため U は更新しない' }); }
-        else {
-          const cand = before + rc;
-          if (U === null || cand < U) { U = cand; Usrc = e.id; }
-        }
-      } else { // any_remaining：拒否＝残量が尽きた
-        if (U === null || before < U) { U = before; Usrc = e.id; }
-      }
-    }
-    const contra = L !== null && U !== null && L > U + 1e-9;
-    if (contra) {
-      const key = `${Lsrc}|${Usrc}`;
-      if (!inContradiction || !groups.has(key)) {
-        if (!groups.has(key)) groups.set(key, { L_source: Lsrc, U_source: Usrc, instances: [] });
-        groups.get(key).instances.push({ at: fmtTime(e._t), L: round(L), U: round(U), triggered_by: e.id });
-      }
-      inContradiction = true;
-    } else {
-      inContradiction = false;
-    }
-  }
-  const cur = usageAt(now);
-  const C = cur.usage;
-  let remMin = L === null ? null : Math.max(0, round(L - C));
-  let remMax = null;
-  if (U !== null) {
-    remMax = a.cost === 'count' ? Math.max(0, Math.ceil(U - C) - 1) : Math.max(0, round(U - C));
-  }
-  const groupList = [...groups.values()];
-  const status = groupList.length === 0 ? '生存' : groupList.length === 1 ? '保留' : '棄却';
-  const recovery = status === '棄却'
-    ? { status: '予測不可', reason: '棄却された仮説のため予測しない', threshold: null, candidateAt: null }
-    : predictRecovery(ctx, hyp, usageAt, L, U, now);
-  return {
-    id: hypId(hyp),
-    constraint: hyp.constraint,
-    axes: a,
-    status,
-    cap_interval: { L: round(L), U: round(U) },
-    current_usage: round(C),
-    unknown_cost_rows_in_window: cur.unknownCostRows,
-    remaining: { min: remMin, max: remMax },
-    contradiction_groups: groupList,
-    contradiction_instance_count: groupList.reduce((s, g) => s + g.instances.length, 0),
-    recovery,
-    notes,
-  };
-}
-
-// ---------- 制約ごとの集計 ----------
-function summarizeConstraint(hyps) {
-  const alive = hyps.filter((h) => h.status === '生存');
-  const hold = hyps.filter((h) => h.status === '保留');
-  const rejected = hyps.filter((h) => h.status === '棄却');
-  // 軸別集計（生き残った組み合わせからの集計結果にすぎない）
-  const axisAlive = {};
-  for (const axis of ['window', 'anchor', 'plan_handling', 'cost', 'acceptance']) {
-    const s = new Set();
-    for (const h of alive) { const v = h.axes[axis]; if (v !== null && v !== undefined) s.add(v); }
-    axisAlive[axis] = [...s];
-  }
-  // 生存仮説（なければ保留）全体での残量レンジ（コスト単位別。単位の違う仮説は混ぜない）
-  const pool = alive.length ? alive : hold;
-  const rangeByCost = {};
-  for (const cost of ['seconds', 'count', 'weighted']) {
-    const sub = pool.filter((h) => h.axes.cost === cost);
-    if (!sub.length) continue;
-    const mins = sub.map((h) => h.remaining.min).filter((v) => v !== null);
-    const maxs = sub.map((h) => h.remaining.max).filter((v) => v !== null);
-    rangeByCost[cost] = {
-      basis: alive.length ? '生存仮説' : '保留仮説（生存なし）',
-      hypothesis_count: sub.length,
-      min: mins.length ? Math.min(...mins) : null,
-      max: maxs.length ? Math.max(...maxs) : null,
+    const cur = usageAt(consumedAll, now, W, H, usageFilter);
+    const C = cur.usage;
+    const contradiction = L !== null && U !== null && L > U;
+    let remMax = U === null ? null : Math.max(0, round(U - C));
+    if (H === 'H1' && remMax !== null) remMax = Math.max(0, Math.ceil(U - C) - 1); // Uは排他的上限
+    const remaining = {
+      min: L === null ? null : Math.max(0, round(L - C)),
+      max: remMax,
+      status: U === null ? '上限不明（拒否依頼のコストが確定していない、または拒否観測なし）' : (contradiction ? '矛盾あり' : '推定あり'),
+    };
+    // 回復量予測：将来の各時点で、窓から抜けた生成を織り込んだ使用量から残量区間を出す。
+    // 残量の出し方は現在の残量とまったく同じ約束（Rmin = max(0, L-C)、Rmax = max(0, U-C)、
+    // H1のみ U の排他扱いで切り下げ）。新しい生成をしない前提の見通し。
+    const FORECAST_OFFSETS_H = [0, 12, 24, 48, 72];
+    const recoveryForecast = FORECAST_OFFSETS_H.map((offsetHours) => {
+      const t = now + offsetHours * HOUR;
+      const ct = usageAt(consumedAll, t, W, H, usageFilter).usage;
+      const fMin = L === null ? null : Math.max(0, round(L - ct));
+      let fMax = U === null ? null : Math.max(0, round(U - ct));
+      if (H === 'H1' && fMax !== null) fMax = Math.max(0, Math.ceil(U - ct) - 1); // Uは排他的上限
+      return {
+        offsetHours,
+        at: fmtTime(t),
+        currentUsage: round(ct),
+        remaining: { min: fMin, max: fMax },
+        remainingIn30sUnits: (H === 'H2' || H === 'H3') ? {
+          min: fMin === null ? null : round1(fMin / 30),
+          max: fMax === null ? null : round1(fMax / 30),
+        } : undefined,
+      };
+    });
+    // 回復予測
+    const recovery = predictRecovery({ consumedAll, now, W, H, usageFilter, L, U, segmentEvents, windowDef, usageAtNow: C });
+    out[H] = {
+      capInterval: { L: L === null ? null : round(L), U: U === null ? null : round(U) },
+      currentUsage: round(C),
+      unknownCostRowsInWindow: cur.unknownCostRows,
+      remaining,
+      remainingIn30sUnits: (H === 'H2' || H === 'H3') ? {
+        min: remaining.min === null ? null : round1(remaining.min / 30),
+        max: remaining.max === null ? null : round1(remaining.max / 30),
+        note: '30秒換算は「30秒動画何本分に相当するか」の換算値であり、実際の生成可能本数ではない',
+      } : undefined,
+      contradiction,
+      rejectionNotes,
+      recovery,
+      recoveryForecast,
     };
   }
-  const range = Object.keys(rangeByCost).length ? rangeByCost : null;
-  return {
-    counts: { alive: alive.length, on_hold: hold.length, rejected: rejected.length, total: hyps.length },
-    insufficient_hypotheses: alive.length === 0,
-    axis_aggregation_alive: axisAlive,
-    remaining_range: range,
-    hypotheses: hyps,
-  };
-}
-
-// ---------- token_week（実測表示） ----------
-function tokenWeekSummary(ctx, now) {
-  const readings = ctx.events.filter((e) => e.type === 'usage_reading' && e._t !== null)
-    .sort((a, b) => a._t - b._t);
-  const latest = readings.length ? readings[readings.length - 1] : null;
-  const out = {
-    method: '実測表示（仮説推定しない）',
-    latest_reading: null,
-    next_reset_at: null,
-    reset_basis: null,
-    current_plan: ctx.timeline.planAt(now),
-  };
-  if (latest) {
-    out.latest_reading = {
-      at: fmtTime(latest._t),
-      token_used_pct: latest.token_used_pct ?? null,
-      token_reset_at: latest.token_reset_at || null,
-      add_on: latest.add_on || null,
-      source: latest.source || null,
-      settled: latest.settled !== false,
-    };
-    out.next_reset_at = latest.token_reset_at || null;
-    out.reset_basis = '最新の読み取り表示';
-  } else if (ctx.timeline.billingAnchor !== null) {
-    const W = 168 * HOUR;
-    const anchor = ctx.timeline.billingAnchor;
-    const next = anchor + (Math.floor((now - anchor) / W) + 1) * W;
-    out.next_reset_at = fmtTime(next);
-    out.reset_basis = '課金アンカー＋7日周期（実測読み取りなし）';
-  }
-  out.reading_count = readings.length;
   return out;
 }
 
-// ---------- 比例調査（調査専用。残量推定には使わない） ----------
-function proportionality(ctx, ledger) {
-  const totals = ledger.plan_token_totals || DEFAULT_PLAN_TOKEN_TOTALS;
-  const byId = new Map(ctx.events.map((e) => [e.id, e]));
-  const sessions = ctx.events.filter((e) => e.type === 'session');
-  const results = [];
-  for (const s of sessions) {
-    const r = {
-      session_id: s.id,
-      started_at: s.started_at || null,
-      ended_at: s.ended_at || null,
-      excluded: false,
-      exclusion_reasons: [],
-      reliability: '通常',
-      delta_pct: null,
-      delta_interval_pct: null,
-      total_sec: null,
-      total_count: null,
-      rate_per_sec_tokens: null,
-      rate_per_clip_tokens: null,
-    };
-    const rs = byId.get(s.reading_start_id);
-    const re = byId.get(s.reading_end_id);
-    if (!rs || !re || rs.type !== 'usage_reading' || re.type !== 'usage_reading') {
-      r.excluded = true; r.exclusion_reasons.push('開始・終了の読み取りがそろっていない');
-      results.push(r); continue;
-    }
-    if (rs.settled === false || re.settled === false) { r.excluded = true; r.exclusion_reasons.push('未確定の読み取りを含む（メーター反映遅延の可能性）'); }
-    const p0 = rs.token_used_pct, p1 = re.token_used_pct;
-    if (typeof p0 === 'number' && p0 >= 100) { r.excluded = true; r.exclusion_reasons.push('週間枠100%張り付き（開始時）'); }
-    if (typeof p1 === 'number' && p1 >= 100) { r.excluded = true; r.exclusion_reasons.push('週間枠100%張り付き（終了時）'); }
-    if (rs.add_on_active === true || re.add_on_active === true) { r.excluded = true; r.exclusion_reasons.push('追加トークン使用中'); }
-    if (!rs.token_reset_at || !re.token_reset_at) { r.excluded = true; r.exclusion_reasons.push('リセット時刻を確認できない'); }
-    else if (rs.token_reset_at !== re.token_reset_at) { r.excluded = true; r.exclusion_reasons.push('リセットまたぎ'); }
-    const t0 = parseTime(s.started_at), t1 = parseTime(s.ended_at);
-    if (t0 !== null && t1 !== null) {
-      const spansChange = ctx.timeline.changes.some((c) => c._t > t0 && c._t <= t1);
-      if (spansChange) { r.excluded = true; r.exclusion_reasons.push('プラン変更またぎ'); }
-    }
-    const hasOther = (s.other_activity !== null && s.other_activity !== undefined && s.other_activity !== '')
-      || ctx.events.some((e) => e.type === 'activity' && e.session_id === s.id);
-    if (hasOther) r.reliability = '低（他活動あり）';
-    if (typeof p0 === 'number' && typeof p1 === 'number') {
-      r.delta_pct = p1 - p0;
-      r.delta_interval_pct = [Math.max(0, r.delta_pct - 1), r.delta_pct + 1];
-    }
-    let totalSec = 0, totalCount = 0, secUnknown = false;
-    for (const gid of s.generation_ids || []) {
-      const g = byId.get(gid);
-      if (!g || !isConsumed(g)) continue;
-      const cnt = typeof g.count === 'number' && g.count > 0 ? g.count : 1;
-      totalCount += cnt;
-      if (g.sec === null || g.sec === undefined) secUnknown = true;
-      else totalSec += g.sec_is_total === true ? Number(g.sec) : Number(g.sec) * cnt;
-    }
-    r.total_sec = secUnknown ? null : totalSec;
-    r.total_count = totalCount;
-    const plan = t0 !== null ? ctx.timeline.planAt(t0) : null;
-    const total = plan ? totals[plan] : null;
-    if (!r.excluded && r.delta_interval_pct && total && r.total_sec) {
-      const lo = (r.delta_interval_pct[0] / 100) * total;
-      const hi = (r.delta_interval_pct[1] / 100) * total;
-      r.rate_per_sec_tokens = [Math.round(lo / r.total_sec), Math.round(hi / r.total_sec)];
-      if (r.total_count > 0) r.rate_per_clip_tokens = [Math.round(lo / r.total_count), Math.round(hi / r.total_count)];
-    }
-    results.push(r);
+function predictRecovery({ consumedAll, now, W, H, usageFilter, L, U, segmentEvents, windowDef }) {
+  const rejections = segmentEvents
+    .filter((g) => isRejection(g) && g._t !== null && errorClassOf(g) === windowDef.errorClass)
+    .sort((a, b) => a._t - b._t);
+  if (rejections.length === 0) {
+    return { status: '予測不可', reason: 'この制限に分類できる拒否の観測がない' };
   }
-  const clean = results.filter((r) => !r.excluded && r.reliability === '通常' && r.rate_per_sec_tokens);
-  let verdict = '未判定';
-  let intersection = null;
-  if (clean.length >= 2) {
-    const lo = Math.max(...clean.map((r) => r.rate_per_sec_tokens[0]));
-    const hi = Math.min(...clean.map((r) => r.rate_per_sec_tokens[1]));
-    intersection = [lo, hi];
-    verdict = lo <= hi ? '傍証あり（クリーンなセッションのレート区間が重なる）' : '区間が重ならない（モデル不一致の可能性。未判定として扱う）';
-  } else if (clean.length === 1) {
-    verdict = '未判定（クリーンなセッションが1件のみ）';
+  let threshold = null;
+  let method = null;
+  if (L !== null) {
+    threshold = L;
+    method = '下限基準（使用量が、作れたことが確認できている下限Lを下回る最初の時刻）';
+  } else if (U !== null) {
+    threshold = U;
+    method = '区間推定（上限の上限Uを閾値）';
   } else {
-    verdict = '未判定（クリーンなセッションなし）';
+    return { status: '予測不可', reason: '上限の下限・上限とも未確定で、回復を判定する根拠がない' };
   }
-  return {
-    purpose: '調査専用。未検証の間は残量推定・上限推定に使わない',
-    verdict,
-    clean_session_count: clean.length,
-    rate_intersection_tokens_per_sec: intersection,
-    sessions: results,
-  };
+  // 現在すでに閾値を下回っているか
+  const nowUsage = usageAt(consumedAll, now, W, H, usageFilter).usage;
+  if (nowUsage < threshold) {
+    return { status: '回復見込みあり（現在使用量が閾値未満）', method, threshold: round(threshold), candidateAt: fmtTime(now) };
+  }
+  // 窓から抜ける時刻の候補を順にたどる
+  const exits = new Map();
+  for (const g of consumedAll) {
+    if (usageFilter && !usageFilter(g)) continue;
+    if (g._t === null) continue;
+    const exitAt = g._t + W;
+    if (exitAt > now) exits.set(exitAt, true);
+  }
+  const times = [...exits.keys()].sort((a, b) => a - b);
+  for (const tc of times) {
+    const u = usageAt(consumedAll, tc, W, H, usageFilter).usage;
+    if (u < threshold) {
+      return { status: '予測あり', method, threshold: round(threshold), candidateAt: fmtTime(tc), usageAtCandidate: round(u) };
+    }
+  }
+  return { status: '予測不可', reason: '窓内の生成がすべて抜けても閾値を下回らない', method, threshold: round(threshold) };
 }
+
+function round(x) { return Math.round(x * 1000) / 1000; }
+function round1(x) { return Math.round(x * 10) / 10; }
 
 // ---------- メイン ----------
 function calculate(ledger, options = {}) {
   const now = options.now ? Date.parse(options.now) : Date.now();
-  const norm = normalizeLedger(ledger);
-  const events = norm.events;
-  const timeline = planTimeline(events);
-  const consumed = events.filter(isConsumed);
-  const timedConsumed = consumed.filter((g) => g._t !== null && g.time_known !== false);
-  const firstUseAt = timedConsumed.length ? timedConsumed[0]._t : null;
-  const tzOffsetMs = (typeof ledger.tz_offset_minutes === 'number' ? ledger.tz_offset_minutes : 540) * 60 * 1000;
-  const ctx = { events, timeline, consumed: timedConsumed, firstUseAt, tzOffsetMs };
-  const constraints = {};
-  for (const c of ['video_24h', 'video_week']) {
-    const hyps = enumerateHypotheses(c).map((h) => evaluateHypothesis(ctx, h, now));
-    constraints[c] = summarizeConstraint(hyps);
+  const generations = (ledger.generations || []).map((g) => ({ ...g, _t: parseTime(g.datetime) }));
+  const segments = ledger.segments || [];
+  const warnings = [];
+  const excluded = [];
+
+  for (const g of generations) {
+    if (g._t === null) excluded.push({ id: g.id, reason: '生成日時が不明のため、時刻計算から除外' });
   }
-  const times = events.filter((e) => e._t !== null).map((e) => e._t);
+  const consumedAll = generations.filter(isConsumed);
+  const failedSeparated = generations.filter((g) => g.result === '失敗');
+  const modelUnknownCount = generations.filter((g) => !g.model || g.model === '不明' || g.modelConfirmed === '不明').length;
+  const planUnknown = generations.filter((g) => !g.segmentId);
+
+  const times = generations.filter((g) => g._t !== null).map((g) => g._t);
+  const ledgerRange = times.length ? { from: fmtTime(Math.min(...times)), to: fmtTime(Math.max(...times)) } : null;
+
+  // 全体集計（モデル非依存の参考値）：168時間窓の使用量、確定分のみ／不明分を含む
+  const windowTotals = {};
+  for (const w of WINDOWS) {
+    const W = w.hours * HOUR;
+    const known = consumedAll.filter((g) => g.model && g.model !== '不明' && g.modelConfirmed !== '不明');
+    windowTotals[w.key] = {
+      H1: { confirmedOnly: round(usageAt(known, now, W, 'H1', null).usage), includingUnknown: round(usageAt(consumedAll, now, W, 'H1', null).usage) },
+      H2: { confirmedOnly: round(usageAt(known, now, W, 'H2', null).usage), includingUnknown: round(usageAt(consumedAll, now, W, 'H2', null).usage) },
+    };
+  }
+
+  // 基準点一覧（制限別）
+  const baselines = generations
+    .filter(isRejection)
+    .map((g) => ({
+      id: g.id, at: fmtTime(g._t), segmentId: g.segmentId || null,
+      errorClass: errorClassOf(g), errorText: g.errorText || null,
+      treatment: (() => {
+        const c = errorClassOf(g);
+        if (c === '24H') return '24時間窓の基準点として使用';
+        if (c === '7D') return '168時間窓の基準点として使用';
+        if (c === 'TOKEN') return 'トークン制限として別掲（秒数系の区間には混ぜない）';
+        if (c === 'REGION' || c === 'CONTENT') return '上限計算から除外';
+        return '保留（区間は更新しない）';
+      })(),
+    }));
+
+  // プラン区間ごとの推定
+  const segmentResults = {};
+  for (const seg of segments) {
+    const segStart = parseTime(seg.start);
+    if (segStart === null) warnings.push(`区間 ${seg.id}: 区間開始日時不明（推測で補完しない）`);
+    const segmentEvents = generations.filter((g) => g.segmentId === seg.id);
+    const windows = {};
+    for (const w of WINDOWS) {
+      const W = w.hours * HOUR;
+      const needBoth = segStart !== null && now - segStart < W;
+      const variants = {};
+      variants.carryover = estimateForWindow({ segment: seg, windowDef: w, variant: 'carryover', consumedAll, segmentEvents, now });
+      if (needBoth) {
+        variants.noCarryover = estimateForWindow({ segment: seg, windowDef: w, variant: 'noCarryover', consumedAll, segmentEvents, now });
+      }
+      windows[w.key] = {
+        label: w.label,
+        carryoverNote: needBoth
+          ? '区間開始から窓の長さが経過していないため、持ち越しあり／なしの両方を計算した'
+          : '区間開始から窓の長さが経過している（または開始不明）ため、持ち越しありのみ表示',
+        variants,
+      };
+    }
+    segmentResults[seg.id] = {
+      plan: seg.plan || '不明',
+      start: seg.start || null,
+      end: seg.end || null,
+      recordCount: segmentEvents.length,
+      windows,
+    };
+  }
+
+  // 次の動画の条件が指定された場合のみ、作れる本数を算出する
+  let nextVideo = null;
+  if (options.next) {
+    const nv = options.next;
+    const costH2 = typeof nv.seconds === 'number' ? nv.seconds : null;
+    const costH3 = costH2 === null ? null : costH2 * (nv.referenceImage ? COEF.referenceImage : 1.0);
+    nextVideo = {
+      condition: { seconds: nv.seconds ?? null, referenceImage: !!nv.referenceImage },
+      note: '本数は上限区間からの推定範囲であり、保証値ではない',
+      perSegment: {},
+    };
+    for (const [segId, res] of Object.entries(segmentResults)) {
+      const w168 = res.windows['168h'].variants.carryover;
+      const w24 = res.windows['24h'].variants.carryover;
+      const clips = (est, cost, isCount) => {
+        if (!est) return null;
+        if (isCount) {
+          return {
+            min: est.remaining.min === null ? null : Math.floor(est.remaining.min),
+            max: est.remaining.max === null ? null : Math.floor(est.remaining.max),
+          };
+        }
+        if (cost === null) return null;
+        return {
+          min: est.remaining.min === null ? null : Math.floor(est.remaining.min / cost),
+          max: est.remaining.max === null ? null : Math.floor(est.remaining.max / cost),
+        };
+      };
+      nextVideo.perSegment[segId] = {
+        '168h': { H1: clips(w168.H1, 1, true), H2: clips(w168.H2, costH2, false), H3: clips(w168.H3, costH3, false) },
+        '24h': { H1: clips(w24.H1, 1, true), H2: clips(w24.H2, costH2, false), H3: clips(w24.H3, costH3, false) },
+      };
+    }
+  }
+
+  const contradictions = [];
+  for (const [segId, res] of Object.entries(segmentResults)) {
+    for (const [wk, wres] of Object.entries(res.windows)) {
+      for (const [vk, vres] of Object.entries(wres.variants)) {
+        for (const H of HYPOTHESES) {
+          if (vres[H].contradiction) contradictions.push(`${segId}/${wk}/${vk}/${H}: 下限L > 上限U（記録漏れ・プラン変更・モデル変更・単位間違い・誤分類・仕様変更のいずれかの可能性）`);
+        }
+      }
+    }
+  }
+
   return {
     tool: 'LIMIT LOG',
-    engine_version: ENGINE_VERSION,
-    schema_version: ledger.schema_version || null,
-    evaluated_at: fmtTime(now),
+    version: '1.1.1',
+    evaluatedAt: fmtTime(now),
+    ledgerRange,
     meta: {
-      total_events: events.length,
-      generation_events: events.filter((e) => e.type === 'generation').length,
-      rejection_events: events.filter((e) => e.type === 'rejection').length,
-      consumed_records: consumed.length,
-      failed_separated: events.filter((e) => e.type === 'generation' && e.result === 'failed').length,
-      time_unknown_excluded: events.filter((e) => e.type === 'generation' && (e._t === null || e.time_known === false)).length,
-      duplicates_skipped: norm.duplicates,
-      voided_events: norm.voidedCount,
-      patches_applied: norm.patchCount,
-      ledger_range: times.length ? { from: fmtTime(Math.min(...times)), to: fmtTime(Math.max(...times)) } : null,
-      notes: norm.notes,
+      totalRecords: generations.length,
+      consumedRecords: consumedAll.length,
+      failedSeparatedCount: failedSeparated.length,
+      failedSeparatedNote: '失敗（生成未完了）は消費量不明として分離し、消費に数えていない',
+      modelUnknownCount,
+      planUnknownCount: planUnknown.length,
+      excluded,
+      warnings,
+      hypotheses: {
+        H1: '本数制（生成件数）',
+        H2: '秒数制（実秒数の合計）。v1.1.1の基本表示',
+        H3: `重み付き秒数制（複数シーン×${COEF.multiScene}、参照画像あり×${COEF.referenceImage}、実写系は係数対象外）。係数は検証用の仮置きであり、H3は参考値`,
+      },
     },
-    constraints,
-    token_week: tokenWeekSummary(ctx, now),
-    proportionality: proportionality(ctx, ledger),
+    windowTotals,
+    baselines,
+    segments: segmentResults,
+    contradictions,
+    nextVideo,
   };
+}
+
+// ---------- 人間可読サマリ ----------
+function summarize(r) {
+  const lines = [];
+  lines.push(`LIMIT LOG v${r.version} 推定結果（評価時刻: ${r.evaluatedAt}）`);
+  lines.push('※ 数字はすべて本人の実測記録からの推定であり、公式の残量表示ではありません。');
+  lines.push(`台帳: 全${r.meta.totalRecords}件（消費に数える成功・ボツ ${r.meta.consumedRecords}件 / 失敗は分離 ${r.meta.failedSeparatedCount}件 / モデル不明 ${r.meta.modelUnknownCount}件 / 日時不明で除外 ${r.meta.excluded.length}件）`);
+  if (r.meta.warnings.length) lines.push(`警告: ${r.meta.warnings.join(' / ')}`);
+  lines.push('');
+  for (const [segId, seg] of Object.entries(r.segments)) {
+    lines.push(`■ 区間 ${segId}（プラン: ${seg.plan}、開始: ${seg.start || '不明'}）`);
+    for (const wk of ['168h', '24h']) {
+      const w = seg.windows[wk];
+      lines.push(`  【${w.label}】${w.carryoverNote}`);
+      for (const [vk, v] of Object.entries(w.variants)) {
+        const vlabel = vk === 'carryover' ? '持ち越しあり' : '持ち越しなし';
+        for (const H of HYPOTHESES) {
+          const e = v[H];
+          const unit = H === 'H1' ? '本' : '秒';
+          const rem = e.remaining.max === null
+            ? `${e.remaining.min === null ? '不明' : e.remaining.min}〜上限不明`
+            : `${e.remaining.min}〜${e.remaining.max}`;
+          const conv = e.remainingIn30sUnits ? `（30秒換算: ${e.remainingIn30sUnits.min === null ? '不明' : e.remainingIn30sUnits.min}〜${e.remainingIn30sUnits.max === null ? '上限不明' : e.remainingIn30sUnits.max}本分）` : '';
+          const rec = e.recovery.status === '予測あり' ? ` / 回復候補: ${e.recovery.candidateAt}（${e.recovery.method}）`
+            : e.recovery.status.startsWith('回復見込み') ? ` / ${e.recovery.status}`
+            : ` / 回復予測: ${e.recovery.status}${e.recovery.reason ? `（${e.recovery.reason}）` : ''}`;
+          lines.push(`    ${vlabel} ${H}: 上限区間 [${e.capInterval.L === null ? '不明' : e.capInterval.L}, ${e.capInterval.U === null ? '不明' : e.capInterval.U}]${unit} / 現在使用量 ${e.currentUsage}${unit} / 残量 ${rem}${unit}${conv}${rec}${e.contradiction ? ' / ⚠矛盾あり' : ''}`);
+        }
+      }
+    }
+    lines.push('');
+  }
+  if (r.baselines.length) {
+    lines.push('■ 上限到達の記録（基準点）');
+    for (const b of r.baselines) lines.push(`  ${b.at || '日時不明'} 区間:${b.segmentId || '不明'} 分類:${b.errorClass} 文言:${b.errorText || '（記録なし）'} → ${b.treatment}`);
+    lines.push('');
+  }
+  lines.push(r.contradictions.length ? `■ 矛盾警告: ${r.contradictions.join(' / ')}` : '■ 矛盾警告: なし');
+  if (r.nextVideo) {
+    lines.push(`■ 次の動画の条件（${r.nextVideo.condition.seconds}秒・参照画像${r.nextVideo.condition.referenceImage ? 'あり' : 'なし'}）での生成可能本数（推定範囲）`);
+    for (const [segId, per] of Object.entries(r.nextVideo.perSegment)) {
+      for (const wk of ['168h', '24h']) {
+        for (const H of HYPOTHESES) {
+          const c = per[wk][H];
+          if (c) lines.push(`  ${segId}/${wk}/${H}: ${c.min === null ? '不明' : c.min}〜${c.max === null ? '上限不明' : c.max}本`);
+        }
+      }
+    }
+  }
+  return lines.join('\n');
 }
 
 // ---------- CLI ----------
 function main(argv) {
   const args = argv.slice(2);
   const file = args[0];
-  if (!file) { console.error('使い方: node limit-log-calc-v2.js <ledger.json> [--now ISO8601]'); process.exit(1); }
-  const opts = {};
-  for (let i = 1; i < args.length; i++) { if (args[i] === '--now') opts.now = args[++i]; }
-  const ledger = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+  if (!file) {
+    console.error('使い方: node limit-log-calc.js <ledger.json> [--now ISO8601] [--next JSON] [--format json|summary|both]');
+    process.exit(1);
+  }
+  const opts = { format: 'both' };
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--now') opts.now = args[++i];
+    else if (args[i] === '--next') opts.next = JSON.parse(args[++i]);
+    else if (args[i] === '--format') opts.format = args[++i];
+  }
+  const ledger = JSON.parse(fs.readFileSync(file, 'utf8'));
   const result = calculate(ledger, opts);
-  console.log(JSON.stringify(result, null, 2));
+  if (opts.format === 'json') console.log(JSON.stringify(result, null, 2));
+  else if (opts.format === 'summary') console.log(summarize(result));
+  else { console.log(summarize(result)); console.log('\n--- JSON ---\n'); console.log(JSON.stringify(result, null, 2)); }
   return result;
 }
 
-if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) main(process.argv);
-if (typeof module !== 'undefined' && module.exports) module.exports = { calculate, normalizeLedger, enumerateHypotheses, ENGINE_VERSION };
-if (typeof window !== 'undefined') window.LimitLogV2 = { calculate, ENGINE_VERSION };
+if (require.main === module) main(process.argv);
+module.exports = { calculate, summarize, classifyErrorText };

@@ -20,7 +20,7 @@ Muse の動画生成上限を、生成1件ごとの台帳記録と計算スク�
 
 ## スクリプト
 - `scripts/limit-log-calc.js`：台帳JSONから全計算を行う
-- `scripts/build-dashboard.js`：計算結果からダッシュボードHTMLを生成する
+- `scripts/build-dashboard.js`：台帳JSONからダッシュボードHTMLを生成する。使い方：`node scripts/build-dashboard.js <台帳JSONのパス> [出力HTMLのパス]`（テンプレートはスキル直下の `dashboard-template.html` を使う。出力先を省略すると台帳と同じ場所に dashboard.html を作る）
 
 ---
 【用語定義】
