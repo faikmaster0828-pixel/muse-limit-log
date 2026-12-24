@@ -57,8 +57,8 @@ Museの動画生成「あと何本作れるか」「いつ回復するか」を�
 
 ```
 b9e8b39c35a311ccc2a52f7b5539ef5ca07ffc9b1187362b7ef49548edd401e4  INTRO-PROMPT.md
-32d25c0af783b110174795df445b0cab6871a8910eadea542e88bbe50665e4a4  PROMPT-v2.5.md
-a629a5144fe691ee863e5029951f485fdf22d73b6e2dbc275d67e7efc298f0ef  skill/SKILL.md
+657d1ec74e0e5face3f60640dbc6f66a41fd9a7c30b11e84a3e3217707e104e6  PROMPT-v2.5.md
+b5ef60e21906aedff4eb27c33dfbb445f4cf1d56a5db7384a95c504bfbf9f155  skill/SKILL.md
 537bba367fb10644f51b4edde84526c170dfe2269b4b541a796073b67bb16dc9  skill/references/calc-and-hypotheses.md
 ca87c47931b7a2cb50ca4cec045a7ac73ec9a8df5dcfd7c06e69f96cbe112861  skill/references/dashboard.md
 60ec95c9e15a4b36dd6b0666c8aad37f23c7ca5c62ce8e4f5d5a5f8835bd7a5d  skill/references/reporting.md
@@ -69,7 +69,7 @@ b73df95095d5b8e588676917f356731398d625b924d95485dc57276c9f3ba204  limit-log-calc
 d64d612665a976494c3a48757e21fb5b576c08628aa5b1ce0129267b07266d29  dashboard-template.html
 934d456c408ba053cd1d24539339c6dd7d02fb5311548593fa79ea848bf5496b  ledger-template.json
 c2d081d364b188c1f67d6fc59d552f97f483ea58cafd8ddfb99e73ed79995b87  ledger-schema.md
-6dfebfa5800a53b32b0a9ebcb52b749772c9ec06b17934538687e479717b18fc  CHANGELOG-v2.5.md
+e5cd24efe49009b705314e3cb0a2f398877abb64a88b6fa329080f91e34aab17  CHANGELOG-v2.5.md
 5524375fc007ae18120bb9c2db3799f5c353a3a97b1a1e13dd9c6229d48c89be  HOW-TO-USE.md
 ```
 
