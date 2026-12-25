@@ -2,7 +2,7 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "15975e252772ea28d5bbbc412921b5a61dc1de073e1aa83cf3b773b82bf35b09"
+   "sha256": "35470e1e8d92a1f53c0bbf69cdffa10ae8e0c4c30fb7c1bd8e80c4ceb6c6032e"
   },
   {
    "path": "INTRO-PROMPT.md",
@@ -10,7 +10,7 @@
   },
   {
    "path": "PROMPT-v2.5.md",
-   "sha256": "f560056501b2bd7baa1371d016230ef9bf521737a1595b3639b0e9ac5dfca844"
+   "sha256": "07f71fda4126961206feb7c2da157c521dfe64497c2d9f5c13e069305014508f"
   },
   {
    "path": "skill/SKILL.md",
@@ -26,11 +26,11 @@
   },
   {
    "path": "skill/references/dashboard.md",
-   "sha256": "06c881bbfe9a0692ceeddd4f9952f942f9afcec51a5cb1768eb726acbe945cd9"
+   "sha256": "2907167da3576e4cfa32dc3ddc696a20fe06f9e9e56a6941e7915abc0a5bf78b"
   },
   {
    "path": "skill/references/reporting.md",
-   "sha256": "210edb851f391270681330766692d7b5909435d12bf7f259d25f6e0c1a7b0bf8"
+   "sha256": "516bf8f6b9ce94adb25718fa9d5f620b9158b2b647a76bed8b67cd6a0041a216"
   },
   {
    "path": "skill/references/policies.md",
@@ -62,14 +62,14 @@
   },
   {
    "path": "CHANGELOG-v2.5.md",
-   "sha256": "1fc96aa81f6e1d41c20ab058b9ed0f5c8a025576f516332c63824ad37ff2109b"
+   "sha256": "619b73a173a30b167e5e5b632937cb83c8c3b9296d7b556e1d544282433e10f1"
   },
   {
    "path": "HOW-TO-USE.md",
    "sha256": "5524375fc007ae18120bb9c2db3799f5c353a3a97b1a1e13dd9c6229d48c89be"
   }
  ],
- "generated_at": "2026-12-25T08:56:35+09:00",
+ "generated_at": "2026-12-25T09:11:03+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
