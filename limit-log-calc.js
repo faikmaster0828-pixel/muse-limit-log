@@ -266,7 +266,7 @@ function round1(x) { return Math.round(x * 10) / 10; }
 // ---------- メイン ----------
 function calculate(ledger, options = {}) {
   const now = options.now ? Date.parse(options.now) : Date.now();
-  const generations = (ledger.generations || []).map((g) => ({ ...g, _t: parseTime(g.datetime) }));
+  const generations = (ledger.generations || []).filter((g) => g.invalid !== true).map((g) => ({ ...g, _t: parseTime(g.datetime) }));
   const segments = ledger.segments || [];
   const warnings = [];
   const excluded = [];

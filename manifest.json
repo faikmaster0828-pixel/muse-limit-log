@@ -2,19 +2,19 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "a9180c853be9cad796c199ad1b313b0d7dd6210f929e1961f7709633e743fed7"
+   "sha256": "75f3b94fbb1ae8556763b2b3bc060f2a25f2940bf283407eb7ab75bdebd89485"
   },
   {
    "path": "INTRO-PROMPT.md",
-   "sha256": "d2bc21a4f3292e1850f584ae0fb7608bc2b6045815e2acc8a933171c74c2be8c"
+   "sha256": "3fa11b7279c66cd8df7b9fc991bc72a2c0277679e3120c20b1e9b3c052c25680"
   },
   {
-   "path": "PROMPT-v2.5.md",
-   "sha256": "a471dd53cb0a4dbb2001fd9a27c7884cf09a2d2fc741405e32551250c477db88"
+   "path": "PROMPT-v2.6.md",
+   "sha256": "398120dd1fa9f393554c07ac83c52146b36e803e30aaf9de61eb88e621f81412"
   },
   {
    "path": "skill/SKILL.md",
-   "sha256": "3c509bead1b0855e876e1d4b96c525b9899579f306b88072df5e0ab4143505f6"
+   "sha256": "a30fe39e7cd0bd902b0696a23a7541089d8e10f8d4a6c04bdd1f7b414b96eb75"
   },
   {
    "path": "skill/dashboard-template.html",
@@ -22,23 +22,23 @@
   },
   {
    "path": "skill/references/calc-and-hypotheses.md",
-   "sha256": "537bba367fb10644f51b4edde84526c170dfe2269b4b541a796073b67bb16dc9"
+   "sha256": "4c79208ff3818a027549dd6b0a1839a504007127d7c80f8a094a0d79ceca5d9a"
   },
   {
    "path": "skill/references/dashboard.md",
-   "sha256": "2907167da3576e4cfa32dc3ddc696a20fe06f9e9e56a6941e7915abc0a5bf78b"
+   "sha256": "3978da0a0206b3c8c7d23bda9a3c4a9c2058d6e217770a186bdeba704f4bb2cd"
   },
   {
    "path": "skill/references/reporting.md",
-   "sha256": "b98a9c7ad82a0b637f24b5d2b6af4bc2e07b6347d91b79fc5ab984c68fe8cbf1"
+   "sha256": "3474ff5361c2ef66b27e15f0ca579f95299f505ad1d514d7fca58f5010521a12"
   },
   {
    "path": "skill/references/policies.md",
-   "sha256": "c0f3887ef2e7b24fd0730d15697d4a10a0812ce3f45271b743d2a8cad9372402"
+   "sha256": "b4b317aae3fc8c15cc96063cc6fc8d5b4de6862b48b66ac393d6284c38971372"
   },
   {
    "path": "skill/scripts/limit-log-calc.js",
-   "sha256": "b73df95095d5b8e588676917f356731398d625b924d95485dc57276c9f3ba204"
+   "sha256": "4f944e93a00b534b5ecf4dc2dc623c9b52c3136671a333297a5574a5d0e184ff"
   },
   {
    "path": "skill/scripts/build-dashboard.js",
@@ -46,7 +46,7 @@
   },
   {
    "path": "limit-log-calc.js",
-   "sha256": "b73df95095d5b8e588676917f356731398d625b924d95485dc57276c9f3ba204"
+   "sha256": "4f944e93a00b534b5ecf4dc2dc623c9b52c3136671a333297a5574a5d0e184ff"
   },
   {
    "path": "dashboard-template.html",
@@ -58,20 +58,20 @@
   },
   {
    "path": "ledger-schema.md",
-   "sha256": "c2d081d364b188c1f67d6fc59d552f97f483ea58cafd8ddfb99e73ed79995b87"
+   "sha256": "08e2cb05d382605a6245fae74a6f4dcb49277b3522ba25aaa8bd98e9dbde3f67"
   },
   {
-   "path": "CHANGELOG-v2.5.md",
-   "sha256": "1a38d181c353d4c68815ac0490634abb753fcc53c69ce127c83aad674ab6a43a"
+   "path": "CHANGELOG-v2.6.md",
+   "sha256": "f7f5b71546e248aa0a5a2667dd16bb7e74de0617deb15bdc04fd04f93b98f226"
   },
   {
    "path": "HOW-TO-USE.md",
    "sha256": "5524375fc007ae18120bb9c2db3799f5c353a3a97b1a1e13dd9c6229d48c89be"
   }
  ],
- "generated_at": "2026-12-26T17:05:51+09:00",
+ "generated_at": "2026-12-26T17:09:39+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "2.5"
+ "version": "2.6"
 }

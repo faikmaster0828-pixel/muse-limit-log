@@ -28,7 +28,7 @@
 
 ## 2. 生成記録（generations）
 
-生成1件＝1行。生成IDで重複を排除し、同じIDの記録が更新されたら最新情報で上書きする。
+生成1件＝1行。生成IDで重複を排除し、同じIDの記録が更新されたら最新情報で上書きする。生成IDは一度発行したら変更しない（記録を訂正する場合も、IDは変えずに内容だけを直す）。新しいIDを発行する時は、既存のIDと重複しないことを必ず確認する（衝突検査）。
 
 | 項目 | 型 | 説明 |
 |---|---|---|
@@ -50,6 +50,10 @@
 | tokenBeforePct | number \| null | 生成直前の週トークン残% |
 | tokenAfterPct | number \| null | 生成直後の週トークン残%。差分が実測消費。ただし整数%表示には丸め誤差があり、他のAI機能でも変動するため、動画生成だけの消費と断定しない |
 | note | string | 備考（仕様変更などの補足） |
+| recordType | string | （任意）行の種別：`single`（通常の生成行）／`aggregate`（複数の生成をまとめた集約行）／`reconstructed`（後から復元して作った再構成行）。省略時は `single` |
+| revision | number | （任意）訂正番号。訂正のたびに1ずつ増やす。省略時は未訂正 |
+| corrections | array | （任意）訂正履歴。集約行・再構成行にだけ付ける（通常の生成行には付けない）。各要素は `{ datetime, field, before, after, reason }`（いつ・どの項目を・旧値→新値・理由） |
+| invalid | boolean | （任意）`true` の場合は無効行（削除・分割により無効化した行）。台帳から消さずに残し、計算と集計から除外する。省略時は `false` |
 
 ### 結果（result）の定義
 
@@ -73,7 +77,7 @@
 
 | 項目 | 型 | 説明 |
 |---|---|---|
-| type | string | `上限到達` / `回復確認` / `プラン変更` / `モデル変更` / `週トークン残量変化` |
+| type | string | `上限到達` / `回復確認` / `プラン変更` / `モデル変更` / `週トークン残量変化` / `台帳出力` |
 | datetime | string \| null | イベント日時（ISO 8601、タイムゾーン付き） |
 | segmentId | string \| null | 対象のプラン区間ID |
 | lastSuccessAt | string \| null | （上限到達時）最後に成功した生成の日時 |
@@ -81,12 +85,21 @@
 | errorText | string \| null | 拒否エラー全文 |
 | errorClass | string \| null | エラー分類 |
 | recoveryFirstSuccessId | string \| null | （回復確認時）回復後に最初に成功した生成のID |
+| exportId | string \| null | （台帳出力時）提供ID（exportId）。形式は `EXP-YYYYMMDD-NNN` |
+| lastGenerationId | string \| null | （台帳出力時）出力対象の最終生成ID |
+| includedRows | number \| null | （台帳出力時）収録行数 |
+| generationCount | number \| null | （台帳出力時）生成件数合計 |
+| snapshotFile | string \| null | （台帳出力時）スナップショットのファイル名（台帳と同じフォルダ内の exports フォルダに保存） |
+| snapshotHash | string \| null | （台帳出力時）スナップショットファイルのバイト列に対する SHA-256 ハッシュ |
 | detail | string | 補足 |
 
 ## 4. データ保持ルール
 
 - 台帳は全期間保持する。削除はユーザーが明示的に要求した場合のみ。
 - 生成IDで重複を排除する。同じIDは最新情報で上書きする。
+- 生成IDは発行後に変更しない。新規IDの発行時は、既存IDとの衝突がないか確認する。
+- 行の削除・分割は、行を消さず `invalid: true` として残す。無効行は計算と集計から除外する。
+- 台帳を更新する時は、更新前にバックアップを作り、書き込み後にJSONとして正しく読めることを確認する。失敗した場合は元の台帳を残す。ツールのバージョン更新で台帳を作り直したり初期化したりしない。
 - 日時はローカル時刻とUTCオフセットを併記する（ISO 8601形式）。
 - モデル名は表記揺れを統一するが、元の表記も note に保持する。
 - 不明な値は推測で埋めず、null または `不明` とする。

@@ -1,9 +1,9 @@
-LIMIT LOG v2.5 を導入してください。
+LIMIT LOG v2.6 を導入してください。
 
 これは、Museの動画生成上限（あとどれくらい作れるか、いつ回復するか）を、自分の生成記録から推定する計測ツールです。公式の上限値・回復時刻は非公開で、このツールが出す数字はすべて実測からの推定です。
 
 【取得先】
-GitHub の faikmaster0828-pixel/muse-limit-log から、次のファイルを取得してください。版は v2.5 で固定し、取得したファイルの版が v2.5 であることを manifest.json で確認してください。それ以外の版は使わないでください。
+GitHub の faikmaster0828-pixel/muse-limit-log から、次のファイルを取得してください。版は v2.6 で固定し、取得したファイルの版が v2.6 であることを manifest.json で確認してください。それ以外の版は使わないでください。
 ・skill/SKILL.md
 ・skill/references/（calc-and-hypotheses.md／dashboard.md／reporting.md／policies.md）
 ・skill/scripts/（limit-log-calc.js／build-dashboard.js）
