@@ -14,7 +14,7 @@
   },
   {
    "path": "skill/SKILL.md",
-   "sha256": "8743e3a5e6b23c0a4a8b21c5b15c7668c451bdf94d58d65fb5f36e05838eab94"
+   "sha256": "3c509bead1b0855e876e1d4b96c525b9899579f306b88072df5e0ab4143505f6"
   },
   {
    "path": "skill/dashboard-template.html",
@@ -62,14 +62,14 @@
   },
   {
    "path": "CHANGELOG-v2.5.md",
-   "sha256": "55ee4d14561263d57f2541fde6bca47092b130648abf4662c85ab3de7655cf21"
+   "sha256": "1a38d181c353d4c68815ac0490634abb753fcc53c69ce127c83aad674ab6a43a"
   },
   {
    "path": "HOW-TO-USE.md",
    "sha256": "5524375fc007ae18120bb9c2db3799f5c353a3a97b1a1e13dd9c6229d48c89be"
   }
  ],
- "generated_at": "2026-12-25T10:05:33+09:00",
+ "generated_at": "2026-12-26T17:05:51+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
