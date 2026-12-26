@@ -1,6 +1,6 @@
-# LIMIT LOG v3.0
+# LIMIT LOG v3.0.1
 
-Museの動画生成「あと何本作れるか」「いつ回復するか」を、公式表示ではなく**自分の生成記録**から推定するツールです。v3.0 は Muse 専用設計です。
+Museの動画生成「あと何本作れるか」「いつ回復するか」を、公式表示ではなく**自分の生成記録**から推定するツールです。v3.0.1 は Muse 専用設計です。
 
 公式の上限値・単位・回復時刻は非公開です。LIMIT LOGが出す数字はすべて実測からの推定で、公式の残量表示ではありません。
 
@@ -23,23 +23,23 @@ Museの動画生成「あと何本作れるか」「いつ回復するか」を�
 
 | ファイル | 役割 |
 |---|---|
-| `INTRO-PROMPT.md` | v3.0の導入プロンプト（2段階導入）。これをMuseに貼ると、まず環境確認と能力診断から始まる |
+| `INTRO-PROMPT.md` | v3.0.1の導入プロンプト（2段階導入）。これをMuseに貼ると、まず環境確認と能力診断から始まる |
 | `skill/` | スキル一式（SKILL.md＋参照ファイル8点＋計算スクリプト）。導入プロンプトが取得する本体 |
-| `PROMPT-v3.0.md` | 仕様の正本（全文仕様。記録・計算・表示・ジョブ・移行の仕様） |
-| `CHANGELOG-v3.0.md` | v3.0の変更点 |
+| `PROMPT-v3.0.1.md` | 仕様の正本（全文仕様。記録・計算・表示・ジョブ・移行の仕様） |
+| `CHANGELOG-v3.0.1.md` | v3.0.1の変更点 |
 | `manifest.json` | 自己チェック用のファイル一覧とSHA-256 |
 | `limit-log-calc.js` | 計算スクリプト（従来版との互換用に残置。スキル内のものと同一仕様） |
 | `ledger-template.json` | 生成台帳の雛形（記入例入り。実台帳では例を削除） |
 | `ledger-schema.md` | 台帳の項目定義（v1.2） |
 | `HOW-TO-USE.md` | 利用者向けのはじめかた |
 
-旧版の仕様書と変更履歴（`PROMPT-v2.x.md`／`CHANGELOG-v1.1.1.md`〜`CHANGELOG-v2.6.md`）は、履歴として残しています。v3.0 の導入には使いません。
+旧版の仕様書と変更履歴（`PROMPT-v2.x.md`／`PROMPT-v3.0.md`／`CHANGELOG-v1.1.1.md`〜`CHANGELOG-v3.0.md`）は、履歴として残しています。v3.0.1 の導入には使いません。
 
-## 使い方（v3.0）
+## 使い方（v3.0.1）
 
 1. `INTRO-PROMPT.md` のプロンプトをコピーして、自分の Muse のチャットに貼る
 2. 第1段階：Muse が環境確認と能力診断を行い、結果と、導入後に自動で動くもの（定時ジョブ）の説明を報告する。この段階では何もインストールされない
-3. 第2段階：承認すると、Muse がこのリポジトリ（v3.0固定）からスキル一式を取得して配置し、台帳の作成・スペースの作成・定時ジョブの登録（個別承認）・初回走査まで進め、使い方を説明する
+3. 第2段階：承認すると、Muse がこのリポジトリ（v3.0.1固定）からスキル一式を取得して配置し、台帳の作成・スペースの作成・定時ジョブの登録（個別承認）・初回走査まで進め、使い方を説明する
 
 すでに旧版（v2.5／v2.6）を使っている方は、新規導入ではなく移行として進めてください（台帳と匿名IDは引き継がれます。手順はスキル内 `references/migration.md`）。
 
@@ -54,28 +54,28 @@ Museの動画生成「あと何本作れるか」「いつ回復するか」を�
 - **個人情報を集めない**：台帳に入れるのは匿名IDと生成記録だけです。氏名・メールアドレス・決済情報は入れない設計です。エラー原文に含まれるURL・セッションID等は伏せ字にするルールをプロンプトに明記しています
 - **自動で動くものの明示**：定時ジョブが読むもの・書くもの・頻度・止め方は、仕様（スキル内 `references/jobs.md`）に明記し、登録時にも利用者へ説明します。ジョブの実行は利用者自身の利用枠を使うため、その目安（運営者の実測値）も仕様と変更履歴に記載しています
 - **改ざん照合**：下のSHA-256ハッシュと、手元のファイルのハッシュを比べれば、配布時と同じ中身かどうか確認できます。ただしハッシュの一致は「配布時と同じ中身であること」の確認で、内容の安全性の保証ではありません
-- **版の固定**：導入プロンプトは v3.0 で固定して取得するよう指示しています。過去の記事から来た方も、必ず対象の版のファイルを使ってください
-- **更新履歴の公開**：変更点は `CHANGELOG-v3.0.md` に残します。版が変わるのは運営者が新しい配布版を出した時だけです
-- **第三者チェックの足あと**：v1.1.1は外部AIレビュー（Gemini）の指摘を反映した訂正版です。v2.1は外部AIレビュー（Claude）による「組み立て方」チェックを反映しました。v2.2は、配布と導入の設計について外部AIレビュー（Claude・ChatGPT）を受け、読み込み用プロンプトの廃止・はじめかたへの置き換え・停止と撤去の明記を行いました。v2.3は実測報告の形式を超要約形式に差し替えた版です。v2.5は、v2.4案への外部AIレビュー（Claude・ChatGPT）を受けて実測報告を再設計し、配布形態をスキル方式に変えた版です。v2.6は、v2.5への外部AIレビュー（Claude・ChatGPT）を受けて、台帳出力の履歴固定・生成IDと訂正のルール・公開情報の見直しを行った版です。v3.0は、v2.6への外部AIレビュー（Claude・ChatGPT）と運営者の実機確認（定時ジョブの消費量の実測、実行記録の取得可否の確認）を反映し、Muse専用に作り直した版です。計算方法・計算式・係数はv1.1.1から変えていません
+- **版の固定**：導入プロンプトは v3.0.1 で固定して取得するよう指示しています。過去の記事から来た方も、必ず対象の版のファイルを使ってください
+- **更新履歴の公開**：変更点は `CHANGELOG-v3.0.1.md` に残します。版が変わるのは運営者が新しい配布版を出した時だけです
+- **第三者チェックの足あと**：v1.1.1は外部AIレビュー（Gemini）の指摘を反映した訂正版です。v2.1は外部AIレビュー（Claude）による「組み立て方」チェックを反映しました。v2.2は、配布と導入の設計について外部AIレビュー（Claude・ChatGPT）を受け、読み込み用プロンプトの廃止・はじめかたへの置き換え・停止と撤去の明記を行いました。v2.3は実測報告の形式を超要約形式に差し替えた版です。v2.5は、v2.4案への外部AIレビュー（Claude・ChatGPT）を受けて実測報告を再設計し、配布形態をスキル方式に変えた版です。v2.6は、v2.5への外部AIレビュー（Claude・ChatGPT）を受けて、台帳出力の履歴固定・生成IDと訂正のルール・公開情報の見直しを行った版です。v3.0は、v2.6への外部AIレビュー（Claude・ChatGPT）と運営者の実機確認（定時ジョブの消費量の実測、実行記録の取得可否の確認）を反映し、Muse専用に作り直した版です。v3.0.1は、v3.0への外部AIレビュー（Claude・ChatGPT）で実物確認できた指摘（READMEハッシュ表の誤り・照合ルールの矛盾・計算スクリプトの未検証行の扱い・移行手順の順序）を反映した訂正版です。計算方法・計算式・係数はv1.1.1から変えていません
 
-### SHA-256（v3.0配布時点）
+### SHA-256（v3.0.1配布時点）
 
 ```
-ae5f801c803f005c43545638d271497dbf6721084674ce9d8e6ae7a9da485444  INTRO-PROMPT.md
-f91f77f54825d0e12e82b5510022fe0138922d23142e163feba36c8f6d68879c  HOW-TO-USE.md
-44f52d9de9876cf82176705e17188f29d09eb6e4acfc29b8d6c8868f73a02364  PROMPT-v3.0.md
-94d13815ee28d0d48ceac9c5232d26d4d1a8c87d7408b42750c3955b7eb45069  CHANGELOG-v3.0.md
-e6087070a14271a3d51fcc830325c1d27e3e26955f2a3f72e3b457d64aff48f8  skill/SKILL.md
-6f15b62fa9b0d6422158745411ac5744f409c32a20f08b4a476633058514d7ee  skill/references/ledger.md
-c6f5cdcf1ed12ee49d3263ad36093862c673d391e4cc1ceb5f4c0587c12e5b86  skill/references/collection.md
-912e630330a91fcaa33fc24a6514fbcc272deb8d2d6bdedb838a52d21fd2826a  skill/references/calc-and-hypotheses.md
-3bc85f0d80558c7121d4b850cd39b5df008be4d3485a285596396e593e570937  skill/references/jobs.md
-1ebb7a2e9549496a3b2f12536ac6fa5522e75e55fa4de9e7a75911e6e342e2a2  skill/references/space.md
-8bd23c715bc06f4a664bbdb502282bf1c472caf62bad4e1017d8e25e90617882  skill/references/migration.md
-dbb9448c81db3a4b163e07d651bf9e9de8997dab24f8bd36d24855c54d279beb  skill/references/reporting.md
-b77df01fa0f5999edb5f3bea686850e976c8f02f8a535796ea251f2d34c3b162  skill/references/policies.md
-4f944e93a00b534b5ecf4dc2dc623c9b52c3136671a333297a5574a5d0e184ff  skill/scripts/limit-log-calc.js
-4f944e93a00b534b5ecf4dc2dc623c9b52c3136671a333297a5574a5d0e184ff  limit-log-calc.js
+eccc4c3b6121f9c056813a307ab3a03c4b396c4a67cecb5c204ab5e3cb114d96  INTRO-PROMPT.md
+e4227355ab13597826034983bcb6fe2571f08607569336d4a1516fd7a9a82549  HOW-TO-USE.md
+8cae357ed4775f935de4029a510a52e585f1702c7478ac2dcd0a65cc75672647  PROMPT-v3.0.1.md
+97a5df62e1b6fa96ecb4052141bce0bbb86d4d98e8435b7b4402b8e6f83957b5  CHANGELOG-v3.0.1.md
+d5c8225d14ff975cd43f4adb2844a16f3998eebcff8847aa18ef42acc29f9084  skill/SKILL.md
+a967a9a703c919fcaec1cc59f40e597e1c250d2223596d5cb3b4bf0073bd95ba  skill/references/ledger.md
+2f7c9870e21f7d48b4183fa6b04059a3413af6747166297695533cca92c6ba5a  skill/references/collection.md
+1068b1aaa610ffe4e34366b9e93b6b862386052f74bf0ea390238987fb1b292f  skill/references/calc-and-hypotheses.md
+c4603826c0f16a93cd55998e99065045843df87ca33aa7ff1dfd5088932c2613  skill/references/jobs.md
+c6906067eed7bcfbb30dc4aca7b32cbd0257709184dc04018e5c8832644dbd92  skill/references/space.md
+c9f41d8d8e28812a75ccd79a45ecdc73adf25317aa2921d6ac212c54ba91e64a  skill/references/migration.md
+bca0829c2a7f371566c01009d01b540a76c79b9c56cdef07bd5cdcf611cdec7e  skill/references/reporting.md
+dd60f7cfa08efe0d700700565a23c9b1285a8ec1fd39f64c8376a15c24005c49  skill/references/policies.md
+32483444904369227ee57f8006aefd9d4df26ccfd2899c79a8eb324aa1ac8872  skill/scripts/limit-log-calc.js
+32483444904369227ee57f8006aefd9d4df26ccfd2899c79a8eb324aa1ac8872  limit-log-calc.js
 787099b0fb6b90ab0cbc03bd0f74512a13f98fd849bb46dbdf6bbd6d66a810d5  ledger-template.json
 b600712a67f89daa61fff33f33dfd6cb4d999c9c6bf11631d80238ee58ad7da3  ledger-schema.md
 ```
@@ -87,5 +87,5 @@ b600712a67f89daa61fff33f33dfd6cb4d999c9c6bf11631d80238ee58ad7da3  ledger-schema.
 ## 注意
 
 - 推定は「作れた実績」と「拒否された実績」の区間で出します。単一の数字で断定しません
-- 記録が欠けていると推定もずれます。v3.0 では自動収集が記録漏れを減らしますが、取りこぼしはゼロではありません。記録の完全性は台帳とスペースに表示されます
+- 記録が欠けていると推定もずれます。v3.0.1 では自動収集が記録漏れを減らしますが、取りこぼしはゼロではありません。記録の完全性は台帳とスペースに表示されます
 - 数字の区別：**実測値**は本人が記録した事実、**推定値**は実測値から計算した結果、**参考値**は記録不足や条件不一致による暫定値、**公式値**はサービス提供元が公表した値です。LIMIT LOGが出すのは推定値と参考値で、公式値ではありません

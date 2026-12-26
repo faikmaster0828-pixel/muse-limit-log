@@ -2,67 +2,67 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "36a2d2a03ce651bf6b9a35c519f25c38c50dfd55fe027646bcdfe771486c758b"
+   "sha256": "00e0dc59aaa763d008d6c9e07201ee3a9cab494651dcab039e89de0d3a13b956"
   },
   {
    "path": "INTRO-PROMPT.md",
-   "sha256": "ae5f801c803f005c43545638d271497dbf6721084674ce9d8e6ae7a9da485444"
+   "sha256": "eccc4c3b6121f9c056813a307ab3a03c4b396c4a67cecb5c204ab5e3cb114d96"
   },
   {
    "path": "HOW-TO-USE.md",
-   "sha256": "638d7951b437e8b6607686086d523bfe2f660c64d1fd7a72e2ec3b6046a26050"
+   "sha256": "e4227355ab13597826034983bcb6fe2571f08607569336d4a1516fd7a9a82549"
   },
   {
-   "path": "PROMPT-v3.0.md",
-   "sha256": "487e9d76d2ced6a67a9ff2364f4abed3fc75039b43c35109696e681c308b31e9"
+   "path": "PROMPT-v3.0.1.md",
+   "sha256": "8cae357ed4775f935de4029a510a52e585f1702c7478ac2dcd0a65cc75672647"
   },
   {
-   "path": "CHANGELOG-v3.0.md",
-   "sha256": "94d13815ee28d0d48ceac9c5232d26d4d1a8c87d7408b42750c3955b7eb45069"
+   "path": "CHANGELOG-v3.0.1.md",
+   "sha256": "97a5df62e1b6fa96ecb4052141bce0bbb86d4d98e8435b7b4402b8e6f83957b5"
   },
   {
    "path": "skill/SKILL.md",
-   "sha256": "e6087070a14271a3d51fcc830325c1d27e3e26955f2a3f72e3b457d64aff48f8"
+   "sha256": "d5c8225d14ff975cd43f4adb2844a16f3998eebcff8847aa18ef42acc29f9084"
   },
   {
    "path": "skill/references/ledger.md",
-   "sha256": "6f15b62fa9b0d6422158745411ac5744f409c32a20f08b4a476633058514d7ee"
+   "sha256": "a967a9a703c919fcaec1cc59f40e597e1c250d2223596d5cb3b4bf0073bd95ba"
   },
   {
    "path": "skill/references/collection.md",
-   "sha256": "c6f5cdcf1ed12ee49d3263ad36093862c673d391e4cc1ceb5f4c0587c12e5b86"
+   "sha256": "2f7c9870e21f7d48b4183fa6b04059a3413af6747166297695533cca92c6ba5a"
   },
   {
    "path": "skill/references/calc-and-hypotheses.md",
-   "sha256": "912e630330a91fcaa33fc24a6514fbcc272deb8d2d6bdedb838a52d21fd2826a"
+   "sha256": "1068b1aaa610ffe4e34366b9e93b6b862386052f74bf0ea390238987fb1b292f"
   },
   {
    "path": "skill/references/jobs.md",
-   "sha256": "3bc85f0d80558c7121d4b850cd39b5df008be4d3485a285596396e593e570937"
+   "sha256": "c4603826c0f16a93cd55998e99065045843df87ca33aa7ff1dfd5088932c2613"
   },
   {
    "path": "skill/references/space.md",
-   "sha256": "ab51e7d6814b41c9bfc337e057edd3b4378eecfe0abdae47505055a5f2d8aaaf"
+   "sha256": "c6906067eed7bcfbb30dc4aca7b32cbd0257709184dc04018e5c8832644dbd92"
   },
   {
    "path": "skill/references/migration.md",
-   "sha256": "8bd23c715bc06f4a664bbdb502282bf1c472caf62bad4e1017d8e25e90617882"
+   "sha256": "c9f41d8d8e28812a75ccd79a45ecdc73adf25317aa2921d6ac212c54ba91e64a"
   },
   {
    "path": "skill/references/reporting.md",
-   "sha256": "dbb9448c81db3a4b163e07d651bf9e9de8997dab24f8bd36d24855c54d279beb"
+   "sha256": "bca0829c2a7f371566c01009d01b540a76c79b9c56cdef07bd5cdcf611cdec7e"
   },
   {
    "path": "skill/references/policies.md",
-   "sha256": "b77df01fa0f5999edb5f3bea686850e976c8f02f8a535796ea251f2d34c3b162"
+   "sha256": "dd60f7cfa08efe0d700700565a23c9b1285a8ec1fd39f64c8376a15c24005c49"
   },
   {
    "path": "skill/scripts/limit-log-calc.js",
-   "sha256": "4f944e93a00b534b5ecf4dc2dc623c9b52c3136671a333297a5574a5d0e184ff"
+   "sha256": "32483444904369227ee57f8006aefd9d4df26ccfd2899c79a8eb324aa1ac8872"
   },
   {
    "path": "limit-log-calc.js",
-   "sha256": "4f944e93a00b534b5ecf4dc2dc623c9b52c3136671a333297a5574a5d0e184ff"
+   "sha256": "32483444904369227ee57f8006aefd9d4df26ccfd2899c79a8eb324aa1ac8872"
   },
   {
    "path": "ledger-template.json",
@@ -73,9 +73,9 @@
    "sha256": "b600712a67f89daa61fff33f33dfd6cb4d999c9c6bf11631d80238ee58ad7da3"
   }
  ],
- "generated_at": "2026-12-26T17:41:38+09:00",
+ "generated_at": "2026-12-26T19:35:00+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "3.0"
+ "version": "3.0.1"
 }

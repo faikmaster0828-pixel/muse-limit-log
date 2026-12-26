@@ -20,6 +20,9 @@
  *   - プラン区間（FREE-1 / POWER-1 / MAXIMUM-1 …）ごとに独立推定する。
  *     区間開始から窓の長さが経過していない間は「持ち越しあり／なし」の両方を計算する。
  *   - ボツは消費に含める。失敗（生成未完了）は消費量不明として分離し、消費に数えない。
+ *   - captureStatus が unverified（要確認）の行は、上限推定の根拠に使わない。
+ *     使用量・区間 [L, U]・基準点・回復予測の入力から除外する（仕様【23】照合ルール）。
+ *     行そのものの表示と件数カウントには残し、除外した件数と対象IDを結果に明示する。
  *   - 残量は区間 [Rmin, Rmax] で出す。Rmin = max(0, L-C)、Rmax = max(0, U-C)。
  *     U が未確定なら Rmax は null（「上限不明」）。
  *   - 作れる本数は「次の動画の条件」が指定された場合のみ floor で算出する。
@@ -274,7 +277,12 @@ function calculate(ledger, options = {}) {
   for (const g of generations) {
     if (g._t === null) excluded.push({ id: g.id, reason: '生成日時が不明のため、時刻計算から除外' });
   }
-  const consumedAll = generations.filter(isConsumed);
+  // captureStatus が unverified（要確認）の行は上限推定の根拠に使わない（仕様【23】）。
+  // 行の表示・件数カウントには残し、推定入力（使用量・区間・基準点・回復予測）からのみ除外する。
+  const unverifiedRows = generations.filter((g) => g.captureStatus === 'unverified');
+  const estimationRows = generations.filter((g) => g.captureStatus !== 'unverified');
+  const unverifiedExcluded = unverifiedRows.map((g) => ({ id: g.id, reason: 'captureStatus が unverified（要確認）のため、上限推定の入力から除外' }));
+  const consumedAll = estimationRows.filter(isConsumed);
   const failedSeparated = generations.filter((g) => g.result === '失敗');
   const modelUnknownCount = generations.filter((g) => !g.model || g.model === '不明' || g.modelConfirmed === '不明').length;
   const planUnknown = generations.filter((g) => !g.segmentId);
@@ -293,8 +301,8 @@ function calculate(ledger, options = {}) {
     };
   }
 
-  // 基準点一覧（制限別）
-  const baselines = generations
+  // 基準点一覧（制限別）。unverified の拒否行は推定の根拠に使わないため含めない
+  const baselines = estimationRows
     .filter(isRejection)
     .map((g) => ({
       id: g.id, at: fmtTime(g._t), segmentId: g.segmentId || null,
@@ -314,7 +322,8 @@ function calculate(ledger, options = {}) {
   for (const seg of segments) {
     const segStart = parseTime(seg.start);
     if (segStart === null) warnings.push(`区間 ${seg.id}: 区間開始日時不明（推測で補完しない）`);
-    const segmentEvents = generations.filter((g) => g.segmentId === seg.id);
+    const segmentEvents = estimationRows.filter((g) => g.segmentId === seg.id);
+    const segmentRecordCount = generations.filter((g) => g.segmentId === seg.id).length;
     const windows = {};
     for (const w of WINDOWS) {
       const W = w.hours * HOUR;
@@ -336,7 +345,7 @@ function calculate(ledger, options = {}) {
       plan: seg.plan || '不明',
       start: seg.start || null,
       end: seg.end || null,
-      recordCount: segmentEvents.length,
+      recordCount: segmentRecordCount,
       windows,
     };
   }
@@ -399,6 +408,9 @@ function calculate(ledger, options = {}) {
       failedSeparatedNote: '失敗（生成未完了）は消費量不明として分離し、消費に数えていない',
       modelUnknownCount,
       planUnknownCount: planUnknown.length,
+      unverifiedExcludedCount: unverifiedRows.length,
+      unverifiedExcluded,
+      unverifiedExcludedNote: 'captureStatus が unverified（要確認）の行は、上限推定の根拠に使わないため、使用量・区間・基準点・回復予測の入力から除外した。行の表示と件数カウントには残している',
       excluded,
       warnings,
       hypotheses: {
@@ -420,7 +432,7 @@ function summarize(r) {
   const lines = [];
   lines.push(`LIMIT LOG v${r.version} 推定結果（評価時刻: ${r.evaluatedAt}）`);
   lines.push('※ 数字はすべて本人の実測記録からの推定であり、公式の残量表示ではありません。');
-  lines.push(`台帳: 全${r.meta.totalRecords}件（消費に数える成功・ボツ ${r.meta.consumedRecords}件 / 失敗は分離 ${r.meta.failedSeparatedCount}件 / モデル不明 ${r.meta.modelUnknownCount}件 / 日時不明で除外 ${r.meta.excluded.length}件）`);
+  lines.push(`台帳: 全${r.meta.totalRecords}件（消費に数える成功・ボツ ${r.meta.consumedRecords}件 / 失敗は分離 ${r.meta.failedSeparatedCount}件 / モデル不明 ${r.meta.modelUnknownCount}件 / 日時不明で除外 ${r.meta.excluded.length}件${r.meta.unverifiedExcludedCount ? ` / 要確認（unverified）のため推定から除外 ${r.meta.unverifiedExcludedCount}件` : ''}）`);
   if (r.meta.warnings.length) lines.push(`警告: ${r.meta.warnings.join(' / ')}`);
   lines.push('');
   for (const [segId, seg] of Object.entries(r.segments)) {
