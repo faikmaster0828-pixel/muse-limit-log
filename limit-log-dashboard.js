@@ -1,17 +1,21 @@
-// LIMIT LOG ダッシュボード生成（汎用版 v3.1.1）
+// LIMIT LOG ダッシュボード生成（汎用版 v3.1.3）
 // 使い方: node limit-log-dashboard.js [台帳jsonのパス] [出力htmlのパス]
 //   既定: ./ledger.json を読み、./dashboard.html を出す。
 //
-// 計算の考え方（v3.1.1で見直し）:
+// 計算の考え方（v3.1.1で見直し、v3.1.3で無料プランの既知の実測値を追加）:
 //   - 消費として数えるのは「成功」と「ボツ」（生成が完了したもの）。「失敗」は消費不明として数えない。
 //   - 物差し（作れた実績＝実証済みの下限L）は、現在のプラン区間の中だけで、2つの実績の大きい方。
 //     L1: 日時あり・1件行だけで見た「直近168時間の使用量」の最大値。
 //     L2: 動画枠の拒否（errorClass=7D）の時点で、その直前168時間以内に作れた成功の合計の最大値。
 //         日時不明の行は、台帳の記載順で前後の日時あり行に挟まれ、その間隔が168時間以内で、
 //         かつ挟まれた範囲が拒否の直前168時間に収まる場合だけ数える。
+//   - 無料プランの区間では、実測で確認された既知の値（1週間で120秒。I2V・開始画あり・720p級の条件）も
+//     物差しの候補にし、自前の実績と比べて大きい方を使う（max）。自前の実績が120秒を超えればそちらが優先。
 //   - 集約行（count>1）は合計の計算には使うが、個別の戻り時刻は分からないため、
 //     回復予定と折れ線グラフには含めない。
 //   - 区間内に7D拒否の記録がなければ、上限はまだ不明として「残り」を出さない。
+//     ただし無料プランの区間は例外で、既知の実測値120秒を物差しにして「残り」を出す。
+//   - 回復予定は、生成ごとに168時間で失効するローリング方式と仮定して計算する（仮定であり未確認）。
 //   - 時刻表示は台帳の timezone を使う。
 const fs = require('fs');
 const path = require('path');
@@ -34,6 +38,11 @@ const dated = allRows.filter(g => g.datetime).map(g => ({ ...g, t: new Date(g.da
 const lastRow = dated[dated.length - 1] || allRows[allRows.length - 1] || null;
 const lastGen = lastRow && lastRow.datetime ? new Date(lastRow.datetime) : null;
 const segId = lastRow ? lastRow.segmentId : null;
+const segInfo = (ledger.segments || []).find(s => s.id === segId) || null;
+const segPlan = segInfo ? segInfo.plan : (lastRow ? lastRow.plan : null);
+// 無料プランの既知の実測値（1週間で120秒。I2V・開始画あり・720p級の条件で確認）
+const KNOWN_FREE_SEC = 120;
+const knownFloor = segPlan === 'Free' ? KNOWN_FREE_SEC : 0;
 const segDated = dated.filter(g => g.segmentId === segId);
 const segConsumed = segDated.filter(isConsumed);
 const segSingles = segConsumed.filter(g => (g.count || 1) === 1);
@@ -76,7 +85,10 @@ if (hasCapEvidence) {
     if (sum > L2) L2 = sum;
   }
 }
-const L = Math.round(Math.max(L1, L2));
+const ownL = Math.max(L1, L2);
+const L = Math.round(Math.max(ownL, knownFloor));
+// 物差しが既知の実測値で決まっている（自前の実績より大きい）場合
+const knownApplied = knownFloor > 0 && ownL < knownFloor;
 
 // いまの使用量（直近168時間・集約行の秒数も合計には含む）
 const winStart = new Date(now.getTime() - WINDOW_H * 3600 * 1000);
@@ -162,8 +174,9 @@ const df = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'numeric', da
 const fmtDT = (d) => dtf.format(d);
 const fmtD = (d) => df.format(d);
 const remainSec = L - usedSec;
-const overL = hasCapEvidence && remainSec < 0;
+const overL = (hasCapEvidence || knownApplied) && remainSec < 0;
 const pct = L > 0 ? Math.min(100, (usedSec / L) * 100).toFixed(0) : 0;
+const lLabel = knownApplied ? '無料プランの実測値（既知）' : '作れた実績（下限）';
 
 const statusHtml =
   statusKind === 'cap' ? `<div class="status cap">● 上限に当たっています（拒否の記録あり）</div>`
@@ -176,17 +189,17 @@ const heroHtml =
     ? `<div class="hero-label">次に使えるようになるのは（ローリングの場合）</div>
        <div class="hero-num" style="font-size:40px;">${nextExpiry ? fmtDT(nextExpiry.when) : '―'}</div>
        <div class="hero-sub">まず ${nextExpiry ? nextExpiry.sec : 0} 秒ぶん戻ります</div>`
-    : !hasCapEvidence
+    : !hasCapEvidence && !knownApplied
     ? `<div class="hero-label">過去最大の使用量</div>
        <div class="hero-num">${L}<span class="unit">秒</span></div>
        <div class="hero-sub">上限はまだ不明です（上限の拒否記録がありません）</div>`
     : overL
     ? `<div class="hero-label">下限までの残り目安</div>
        <div class="hero-num">―</div>
-       <div class="hero-sub">使用量が作れた実績（下限）を超えています。台帳を確認してください</div>`
+       <div class="hero-sub">使用量が${knownApplied ? '無料プランの実測値（120秒）' : '作れた実績（下限）'}を超えています。台帳を確認してください</div>`
     : `<div class="hero-label">下限までの残り目安</div>
        <div class="hero-num">約${remainSec}<span class="unit">秒</span></div>
-       <div class="hero-sub">10秒クリップ約${Math.floor(Math.max(0, remainSec) / 10)}本分。30秒クリップ約${Math.floor(Math.max(0, remainSec) / 30)}本分。</div>`;
+       <div class="hero-sub">${knownApplied ? `物差しは無料プランの実測値${KNOWN_FREE_SEC}秒です。` : ''}10秒クリップ約${Math.floor(Math.max(0, remainSec) / 10)}本分。30秒クリップ約${Math.floor(Math.max(0, remainSec) / 30)}本分。</div>`;
 
 const SHOW = 3;
 const expRows = expiries.slice(0, SHOW).map(e =>
@@ -254,15 +267,15 @@ const html = `<!DOCTYPE html>
       </svg>
     </div>
     <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-    <div class="bar-labels"><span>使用中 ${usedSec}秒（${usedCount}本）</span><span>作れた実績（下限）${L}秒</span></div>
-    <div class="note" style="margin-top:6px;">円グラフとバーは、作れた実績（下限）を100%とした割合です。上限はこれより上かもしれません（未確認）。最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。${hasAggregateInWindow ? '<br>集約行（複数件まとめ）の戻り時刻は計算できないため、回復予定には含んでいません。' : ''}</div>
+    <div class="bar-labels"><span>使用中 ${usedSec}秒（${usedCount}本）</span><span>${lLabel}${L}秒</span></div>
+    <div class="note" style="margin-top:6px;">円グラフとバーは、${lLabel}を100%とした割合です。上限はこれより上かもしれません（未確認）。最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。${knownApplied ? `<br>物差しには、無料プランで実測された既知の値${KNOWN_FREE_SEC}秒（I2V・開始画あり・720p級の条件で確認）を使っています。自分の記録の作れた実績がこれを超えたら、そちらを使います。` : ''}${hasAggregateInWindow ? '<br>集約行（複数件まとめ）の戻り時刻は計算できないため、回復予定には含んでいません。' : ''}</div>
   </section>
 
   <section class="card">
     <h2>使用量の推移と回復の見通し</h2>
     <svg class="chart" viewBox="0 0 360 178" role="img" aria-label="使用量の推移グラフ">
       <line x1="20" y1="${capY}" x2="340" y2="${capY}" stroke="#ff9d9d" stroke-width="1" stroke-dasharray="4 4"/>
-      <text x="338" y="${Number(capY) - 5}" text-anchor="end" fill="#ff9d9d" font-size="10">作れた実績（下限）${L}秒</text>
+      <text x="338" y="${Number(capY) - 5}" text-anchor="end" fill="#ff9d9d" font-size="10">${lLabel}${L}秒</text>
       <path d="${areaPath}" fill="rgba(56,200,232,0.13)"/>
       <path d="${pastPath}" fill="none" stroke="#38c8e8" stroke-width="2.5"/>
       <path d="${futPath}" fill="none" stroke="#8fa8c4" stroke-width="2" stroke-dasharray="5 4"/>
@@ -283,10 +296,10 @@ const html = `<!DOCTYPE html>
     ${expiries.length > SHOW ? `<details><summary>残り ${expiries.length - SHOW} 件を見る</summary>\n      ${expRest}\n    </details>` : ''}
   </section>
 
-  <footer>目安は自分の記録からの推定です。枠は生成の168時間後に戻る前提で計算しています。記録されていない生成がある場合、使用量は実際より少なく、回復予定は実際より早く表示されます。</footer>
+  <footer>目安は自分の記録からの推定です。回復予定はローリング方式（生成ごとに168時間で失効する）と仮定して計算しています。記録されていない生成がある場合、使用量は実際より少なく、回復予定は実際より早く表示されます。</footer>
 </div>
 </body>
 </html>
 `;
 fs.writeFileSync(outPath, html);
-console.log(`生成完了: ${outPath} / 物差し ${L}秒（L1=${Math.round(L1)} L2=${Math.round(L2)}） / 使用 ${usedSec}秒・${usedCount}本 / 残り目安 ${hasCapEvidence ? remainSec : '―（上限不明）'} / 状態=${statusKind}`);
+console.log(`生成完了: ${outPath} / 物差し ${L}秒（L1=${Math.round(L1)} L2=${Math.round(L2)}${knownApplied ? ` 既知の実測値${KNOWN_FREE_SEC}秒を適用` : ''}） / 使用 ${usedSec}秒・${usedCount}本 / 残り目安 ${hasCapEvidence || knownApplied ? remainSec : '―（上限不明）'} / 状態=${statusKind}`);
