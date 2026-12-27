@@ -2,7 +2,7 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "00e0dc59aaa763d008d6c9e07201ee3a9cab494651dcab039e89de0d3a13b956"
+   "sha256": "2aa639f2ad7892af3290db990de96f6d02682e83a86242d501b6af50f2e4750f"
   },
   {
    "path": "INTRO-PROMPT.md",
@@ -19,6 +19,10 @@
   {
    "path": "CHANGELOG-v3.0.1.md",
    "sha256": "97a5df62e1b6fa96ecb4052141bce0bbb86d4d98e8435b7b4402b8e6f83957b5"
+  },
+  {
+   "path": "CHANGELOG-v3.1.0.md",
+   "sha256": "d96d83b2be6a0c7114a8c3f4c0c8bec047e6badd39c79536b44139f3a612be86"
   },
   {
    "path": "skill/SKILL.md",
@@ -61,8 +65,16 @@
    "sha256": "32483444904369227ee57f8006aefd9d4df26ccfd2899c79a8eb324aa1ac8872"
   },
   {
+   "path": "skill/scripts/limit-log-dashboard.js",
+   "sha256": "75fc677f5233de911ee1ad4b079ceba3ac76e9f57f1794b00980b58499b43f74"
+  },
+  {
    "path": "limit-log-calc.js",
    "sha256": "32483444904369227ee57f8006aefd9d4df26ccfd2899c79a8eb324aa1ac8872"
+  },
+  {
+   "path": "limit-log-dashboard.js",
+   "sha256": "75fc677f5233de911ee1ad4b079ceba3ac76e9f57f1794b00980b58499b43f74"
   },
   {
    "path": "ledger-template.json",
@@ -73,9 +85,9 @@
    "sha256": "b600712a67f89daa61fff33f33dfd6cb4d999c9c6bf11631d80238ee58ad7da3"
   }
  ],
- "generated_at": "2026-12-26T19:35:00+09:00",
+ "generated_at": "2026-12-27T11:23:29+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "3.0.1"
+ "version": "3.1.0"
 }
