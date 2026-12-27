@@ -2,7 +2,7 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "8d286f6a0f069ca92ddc4b7071b6d350b2bd6525ea20eb67b827cd266d2755bc"
+   "sha256": "26a4e8a10d9266d04fc77c9223e7c1b7accd5e5bea7953f846f71152357b04f8"
   },
   {
    "path": "INTRO-PROMPT.md",
@@ -29,8 +29,12 @@
    "sha256": "24121aa6db38e6b5ff57ad3fac428682ba18e7d5c51907e572b1a2f8ca94da7a"
   },
   {
+   "path": "CHANGELOG-v3.1.2.md",
+   "sha256": "2087c756d1252955bc243f32f615e811840a64133d641511ea5bb108d08765b1"
+  },
+  {
    "path": "skill/SKILL.md",
-   "sha256": "63228147c715d66fd4faa2c38558aa21d56ccf9fd920dbca54d3b400015fde77"
+   "sha256": "5919baf3b6be1ac20ab32ca76b3937200bfee312f633bb474aafcf3e71b43a8c"
   },
   {
    "path": "skill/references/ledger.md",
@@ -89,9 +93,9 @@
    "sha256": "b600712a67f89daa61fff33f33dfd6cb4d999c9c6bf11631d80238ee58ad7da3"
   }
  ],
- "generated_at": "2026-12-27T12:07:23+09:00",
+ "generated_at": "2026-12-27T12:47:55+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "3.1.1"
+ "version": "3.1.2"
 }
