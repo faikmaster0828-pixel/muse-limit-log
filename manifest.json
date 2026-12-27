@@ -2,11 +2,11 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "2aa639f2ad7892af3290db990de96f6d02682e83a86242d501b6af50f2e4750f"
+   "sha256": "8d286f6a0f069ca92ddc4b7071b6d350b2bd6525ea20eb67b827cd266d2755bc"
   },
   {
    "path": "INTRO-PROMPT.md",
-   "sha256": "eccc4c3b6121f9c056813a307ab3a03c4b396c4a67cecb5c204ab5e3cb114d96"
+   "sha256": "b1db3358fceb961745feade95e69fb840313990a1ad3ce4a0864e88ec006f138"
   },
   {
    "path": "HOW-TO-USE.md",
@@ -25,8 +25,12 @@
    "sha256": "d96d83b2be6a0c7114a8c3f4c0c8bec047e6badd39c79536b44139f3a612be86"
   },
   {
+   "path": "CHANGELOG-v3.1.1.md",
+   "sha256": "24121aa6db38e6b5ff57ad3fac428682ba18e7d5c51907e572b1a2f8ca94da7a"
+  },
+  {
    "path": "skill/SKILL.md",
-   "sha256": "d5c8225d14ff975cd43f4adb2844a16f3998eebcff8847aa18ef42acc29f9084"
+   "sha256": "63228147c715d66fd4faa2c38558aa21d56ccf9fd920dbca54d3b400015fde77"
   },
   {
    "path": "skill/references/ledger.md",
@@ -66,7 +70,7 @@
   },
   {
    "path": "skill/scripts/limit-log-dashboard.js",
-   "sha256": "75fc677f5233de911ee1ad4b079ceba3ac76e9f57f1794b00980b58499b43f74"
+   "sha256": "28b42ac7439b2e951012456fe141f979b45a4caba50dd668073a63ea4ffecf74"
   },
   {
    "path": "limit-log-calc.js",
@@ -74,7 +78,7 @@
   },
   {
    "path": "limit-log-dashboard.js",
-   "sha256": "75fc677f5233de911ee1ad4b079ceba3ac76e9f57f1794b00980b58499b43f74"
+   "sha256": "28b42ac7439b2e951012456fe141f979b45a4caba50dd668073a63ea4ffecf74"
   },
   {
    "path": "ledger-template.json",
@@ -85,9 +89,9 @@
    "sha256": "b600712a67f89daa61fff33f33dfd6cb4d999c9c6bf11631d80238ee58ad7da3"
   }
  ],
- "generated_at": "2026-12-27T11:23:29+09:00",
+ "generated_at": "2026-12-27T12:07:23+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "3.1.0"
+ "version": "3.1.1"
 }

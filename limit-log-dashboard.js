@@ -1,12 +1,18 @@
-// LIMIT LOG ダッシュボード生成（汎用版 v3.1）
+// LIMIT LOG ダッシュボード生成（汎用版 v3.1.1）
 // 使い方: node limit-log-dashboard.js [台帳jsonのパス] [出力htmlのパス]
 //   既定: ./ledger.json を読み、./dashboard.html を出す。
-// 考え方:
-//   - 上限の物差しは「自分の台帳で実際に作れた最大の168時間使用量」（実証済みの下限）。
-//     プラン区間（segmentId）ごとに計算し、区間をまたいで混ぜない。
-//   - いまの使用量は、現在の区間の直近168時間の成功合計（ローリング）。
-//   - 集約行（count>1）は1件あたり秒数＝seconds/count として展開する。
-//   - 日時不明の行は計算に使わない。
+//
+// 計算の考え方（v3.1.1で見直し）:
+//   - 消費として数えるのは「成功」と「ボツ」（生成が完了したもの）。「失敗」は消費不明として数えない。
+//   - 物差し（作れた実績＝実証済みの下限L）は、現在のプラン区間の中だけで、2つの実績の大きい方。
+//     L1: 日時あり・1件行だけで見た「直近168時間の使用量」の最大値。
+//     L2: 動画枠の拒否（errorClass=7D）の時点で、その直前168時間以内に作れた成功の合計の最大値。
+//         日時不明の行は、台帳の記載順で前後の日時あり行に挟まれ、その間隔が168時間以内で、
+//         かつ挟まれた範囲が拒否の直前168時間に収まる場合だけ数える。
+//   - 集約行（count>1）は合計の計算には使うが、個別の戻り時刻は分からないため、
+//     回復予定と折れ線グラフには含めない。
+//   - 区間内に7D拒否の記録がなければ、上限はまだ不明として「残り」を出さない。
+//   - 時刻表示は台帳の timezone を使う。
 const fs = require('fs');
 const path = require('path');
 
@@ -15,72 +21,79 @@ const outPath = process.argv[3] || path.join(__dirname, 'dashboard.html');
 const WINDOW_H = 168;
 const ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
 const ANON = ledger.anonymousId || '―';
+const TZ = ledger.timezone || 'Asia/Tokyo';
 const now = new Date();
 
-// 日時ありの行だけを時系列に
-const rows = (ledger.generations || [])
-  .filter(g => g.datetime)
-  .map(g => ({ ...g, t: new Date(g.datetime) }))
-  .sort((a, b) => a.t - b.t);
-const lastRow = rows[rows.length - 1];
-const lastGen = lastRow ? lastRow.t : null;
+const isInvalid = (g) => (g.note && g.note.includes('INVALID')) || g.valid === 'invalid' || g.confidence === 'invalid';
+const allRows = (ledger.generations || []).filter(g => !isInvalid(g));
+const isConsumed = (g) => g.result === '成功' || g.result === 'ボツ';
+const isCapReject = (g) => g.result === '上限拒否' && g.errorClass === '7D';
 
-// 現在のプラン区間（最後の行の segmentId）
+// 時系列（日時あり）と、現在のプラン区間
+const dated = allRows.filter(g => g.datetime).map(g => ({ ...g, t: new Date(g.datetime) })).sort((a, b) => a.t - b.t);
+const lastRow = dated[dated.length - 1] || allRows[allRows.length - 1] || null;
+const lastGen = lastRow && lastRow.datetime ? new Date(lastRow.datetime) : null;
 const segId = lastRow ? lastRow.segmentId : null;
-const seg = rows.filter(g => g.segmentId === segId);
-const segSuccess = seg.filter(g => g.result === '成功');
-const segReject = seg.filter(g => g.result !== '成功');
+const segDated = dated.filter(g => g.segmentId === segId);
+const segConsumed = segDated.filter(isConsumed);
+const segSingles = segConsumed.filter(g => (g.count || 1) === 1);
+const segCapRejects = segDated.filter(isCapReject);
+const hasCapEvidence = segCapRejects.length > 0;
 
-// 集約行を1件ずつに展開（日時・秒数つき）
-function expand(list) {
-  const out = [];
-  for (const g of list) {
-    const n = g.count || 1;
-    const unit = g.seconds != null ? g.seconds / n : 10;
-    for (let i = 0; i < n; i++) out.push({ t: g.t, sec: unit });
+// L1: 日時あり・1件行の168時間最大値
+let L1 = 0;
+for (const g of segSingles) {
+  const s = segSingles
+    .filter(x => x.t > new Date(g.t.getTime() - WINDOW_H * 3600 * 1000) && x.t <= g.t)
+    .reduce((a, x) => a + (x.seconds || 0), 0);
+  if (s > L1) L1 = s;
+}
+
+// L2: 7D拒否の直前168時間に作れた量（日時不明行は挟み込み条件を満たす時だけ）
+let L2 = 0;
+if (hasCapEvidence) {
+  const segAll = allRows.filter(g => g.segmentId === segId); // 記載順
+  for (let j = 0; j < segAll.length; j++) {
+    const rej = segAll[j];
+    if (!isCapReject(rej) || !rej.datetime) continue;
+    const T = new Date(rej.datetime).getTime();
+    const winStartT = T - WINDOW_H * 3600 * 1000;
+    let sum = 0;
+    for (let i = 0; i < j; i++) {
+      const g = segAll[i];
+      if (!isConsumed(g)) continue;
+      if (g.datetime) {
+        const t = new Date(g.datetime).getTime();
+        if (t > winStartT && t <= T) sum += g.seconds || 0;
+        continue;
+      }
+      // 日時不明: 記載順で前後の日時あり行（同区間、拒否行まで）に挟まれているか
+      let p = null, s = null;
+      for (let k = i - 1; k >= 0; k--) if (segAll[k].datetime) { p = new Date(segAll[k].datetime).getTime(); break; }
+      for (let k = i + 1; k <= j; k++) if (segAll[k].datetime) { s = new Date(segAll[k].datetime).getTime(); break; }
+      if (p !== null && s !== null && s - p <= WINDOW_H * 3600 * 1000 && p > winStartT) sum += g.seconds || 0;
+    }
+    if (sum > L2) L2 = sum;
   }
-  return out;
 }
-const segUnits = expand(segSuccess).sort((a, b) => a.t - b.t);
+const L = Math.round(Math.max(L1, L2));
 
-// 物差しL（実証済みの下限）: 2つの実績のうち大きい方
-//  L1 = 日時ありの成功だけで見た「168時間使用量」の最大値
-//  L2 = 現在の区間内で「拒否されるまでに作れた成功の合計」の最大値。
-//       日時不明の行も、区間と記載順から拒否より前と分かるものは数える
-//       （初期の集約行に日時がない台帳でも、課金直後に作れた量を拾うため）
-let L = 0;
-for (const u of segUnits) {
-  const s = segUnits
-    .filter(x => x.t > new Date(u.t.getTime() - WINDOW_H * 3600 * 1000) && x.t <= u.t)
-    .reduce((a, x) => a + x.sec, 0);
-  if (s > L) L = s;
-}
-{
-  let runSum = 0;
-  for (const g of (ledger.generations || [])) {
-    if (g.segmentId !== segId) continue;
-    if (g.result === '成功') runSum += g.seconds || 0;
-    else { if (runSum > L) L = runSum; runSum = 0; }
-  }
-}
-L = Math.round(L);
-
-// いまの使用量（直近168時間）
+// いまの使用量（直近168時間・集約行の秒数も合計には含む）
 const winStart = new Date(now.getTime() - WINDOW_H * 3600 * 1000);
-const inWindow = segUnits.filter(u => u.t > winStart && u.t <= now);
-const usedSec = Math.round(inWindow.reduce((a, u) => a + u.sec, 0));
-const usedCount = inWindow.length;
+const inWindow = segConsumed.filter(g => g.t > winStart && g.t <= now);
+const usedSec = Math.round(inWindow.reduce((a, g) => a + (g.seconds || 0), 0));
+const usedCount = inWindow.reduce((a, g) => a + (g.count || 1), 0);
+const hasAggregateInWindow = inWindow.some(g => (g.count || 1) > 1);
 
-// 上限に当たっているか: 最後の行が動画枠の拒否で、その後に成功がない
-const atCap = !!lastRow && lastRow.result !== '成功' && (lastRow.errorClass === '7D' || lastRow.errorClass == null);
-
-// 回復予定（1時間単位で合算）
+// 回復予定（1件行のみ・台帳タイムゾーンの1時間単位で合算）
+const tzHourKey = (d) => new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' }).format(d);
 const expiryMap = new Map();
-for (const u of inWindow) {
-  const when = new Date(u.t.getTime() + WINDOW_H * 3600 * 1000);
-  const key = when.toISOString().slice(0, 13);
+for (const g of inWindow) {
+  if ((g.count || 1) > 1) continue;
+  const when = new Date(g.t.getTime() + WINDOW_H * 3600 * 1000);
+  const key = tzHourKey(when);
   const cur = expiryMap.get(key) || { when, sec: 0 };
-  cur.sec += u.sec;
+  cur.sec += g.seconds || 0;
   if (when < cur.when) cur.when = when;
   expiryMap.set(key, cur);
 }
@@ -89,26 +102,35 @@ let run = 0;
 for (const e of expiries) { run += e.sec; e.total = L - usedSec + Math.round(run); e.sec = Math.round(e.sec); }
 const nextExpiry = expiries[0] || null;
 
-// 折れ線グラフ: 今回のサイクル（最後の拒否の後の最初の成功から）
-let cycleStart = winStart;
-const lastReject = segReject[segReject.length - 1];
-if (lastReject) {
-  const after = segSuccess.find(g => g.t > lastReject.t);
-  if (after) cycleStart = after.t;
-} else if (segUnits.length) {
-  cycleStart = segUnits[Math.max(0, segUnits.length - inWindow.length)]?.t || winStart;
+// 状態判定
+const elapsedH = lastGen ? Math.floor((now - lastGen) / 3600000) : null;
+let statusKind = 'ok'; // ok / cap / other / stale
+if (lastRow) {
+  if (elapsedH !== null && elapsedH >= WINDOW_H) statusKind = 'stale';
+  else if (isCapReject(lastRow)) statusKind = 'cap';
+  else if (lastRow.result === '上限拒否' || lastRow.result === '失敗') statusKind = 'other';
 }
-const cycleUnits = segUnits.filter(u => u.t >= cycleStart);
-const chartEnd = cycleUnits.length
-  ? new Date(cycleUnits[cycleUnits.length - 1].t.getTime() + WINDOW_H * 3600 * 1000)
+
+// 折れ線グラフ（1件行のみ）: 今回のサイクル
+let cycleStart = winStart;
+if (segCapRejects.length) {
+  const lastRej = segCapRejects[segCapRejects.length - 1];
+  const after = segSingles.find(g => g.t > lastRej.t);
+  if (after) cycleStart = after.t;
+} else if (segSingles.length) {
+  cycleStart = segSingles[0].t;
+}
+const cycleSingles = segSingles.filter(g => g.t >= cycleStart);
+const chartEnd = cycleSingles.length
+  ? new Date(cycleSingles[cycleSingles.length - 1].t.getTime() + WINDOW_H * 3600 * 1000)
   : new Date(now.getTime() + WINDOW_H * 3600 * 1000);
 const events = [{ t: cycleStart, v: 0 }];
 let acc = 0;
-for (const u of cycleUnits) { acc += u.sec; events.push({ t: u.t, v: acc }); }
-for (const u of cycleUnits) { acc -= u.sec; events.push({ t: new Date(u.t.getTime() + WINDOW_H * 3600 * 1000), v: acc }); }
+for (const g of cycleSingles) { acc += g.seconds || 0; events.push({ t: g.t, v: acc }); }
+for (const g of cycleSingles) { acc -= g.seconds || 0; events.push({ t: new Date(g.t.getTime() + WINDOW_H * 3600 * 1000), v: acc }); }
 events.sort((a, b) => a.t - b.t);
 const X0 = cycleStart.getTime(), X1 = chartEnd.getTime();
-const YMAX = Math.max(L, 1);
+const YMAX = Math.max(L, usedSec, 1);
 const px = (t) => (20 + ((t.getTime() - X0) / (X1 - X0)) * 320).toFixed(1);
 const py = (v) => (150 - (v / YMAX) * 128).toFixed(1);
 let pastPath = `M ${px(cycleStart)} ${py(0)}`;
@@ -135,23 +157,36 @@ const CIRC = 2 * Math.PI * 54;
 const usedFrac = L > 0 ? Math.max(0, Math.min(1, usedSec / L)) : 0;
 const donutUsed = (CIRC * usedFrac).toFixed(1);
 
-const fmtDT = (d) => `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-const fmtD = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+const dtf = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+const df = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'numeric', day: 'numeric' });
+const fmtDT = (d) => dtf.format(d);
+const fmtD = (d) => df.format(d);
 const remainSec = L - usedSec;
-const clips30 = Math.floor(Math.max(0, remainSec) / 30);
+const overL = hasCapEvidence && remainSec < 0;
 const pct = L > 0 ? Math.min(100, (usedSec / L) * 100).toFixed(0) : 0;
-const elapsedH = lastGen ? Math.floor((now - lastGen) / 3600000) : null;
 
-const statusHtml = atCap
-  ? `<div class="status cap">● 上限に当たっています（拒否の記録あり）</div>`
+const statusHtml =
+  statusKind === 'cap' ? `<div class="status cap">● 上限に当たっています（拒否の記録あり）</div>`
+  : statusKind === 'stale' ? `<div class="status stale">● 記録が古いため、現在の状態は不明です</div>`
+  : statusKind === 'other' ? `<div class="status stale">● 最後の記録は上限以外の理由の拒否・失敗です</div>`
   : `<div class="status ok">● 記録上は利用可能（上限の拒否記録なし）</div>`;
-const heroHtml = atCap
-  ? `<div class="hero-label">次に使えるようになるのは</div>
-     <div class="hero-num" style="font-size:40px;">${nextExpiry ? fmtDT(nextExpiry.when) : '―'}</div>
-     <div class="hero-sub">まず ${nextExpiry ? nextExpiry.sec : 0} 秒ぶん戻ります（ローリング）</div>`
-  : `<div class="hero-label">実証済み下限までの残り目安</div>
-     <div class="hero-num">約${remainSec}<span class="unit">秒</span></div>
-     <div class="hero-sub">10秒クリップなら約${Math.floor(Math.max(0, remainSec) / 10)}本分<br>30秒クリップなら約${clips30}本分</div>`;
+
+const heroHtml =
+  statusKind === 'cap'
+    ? `<div class="hero-label">次に使えるようになるのは（ローリングの場合）</div>
+       <div class="hero-num" style="font-size:40px;">${nextExpiry ? fmtDT(nextExpiry.when) : '―'}</div>
+       <div class="hero-sub">まず ${nextExpiry ? nextExpiry.sec : 0} 秒ぶん戻ります</div>`
+    : !hasCapEvidence
+    ? `<div class="hero-label">過去最大の使用量</div>
+       <div class="hero-num">${L}<span class="unit">秒</span></div>
+       <div class="hero-sub">上限はまだ不明です（上限の拒否記録がありません）</div>`
+    : overL
+    ? `<div class="hero-label">下限までの残り目安</div>
+       <div class="hero-num">―</div>
+       <div class="hero-sub">使用量が作れた実績（下限）を超えています。台帳を確認してください</div>`
+    : `<div class="hero-label">下限までの残り目安</div>
+       <div class="hero-num">約${remainSec}<span class="unit">秒</span></div>
+       <div class="hero-sub">10秒クリップ約${Math.floor(Math.max(0, remainSec) / 10)}本分。30秒クリップ約${Math.floor(Math.max(0, remainSec) / 30)}本分。</div>`;
 
 const SHOW = 3;
 const expRows = expiries.slice(0, SHOW).map(e =>
@@ -169,13 +204,14 @@ const html = `<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background:#0d1522; color:#e8f1fa; font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; padding:14px 12px 20px; }
   .wrap { max-width:520px; margin:0 auto; }
-  header { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
-  h1 { font-size:19px; letter-spacing:.14em; color:#7fd4f2; }
-  .meta { font-size:11px; color:#8fa8c4; text-align:right; line-height:1.6; }
+  header { margin-bottom:10px; }
+  h1 { font-size:27px; letter-spacing:.14em; color:#7fd4f2; }
+  .meta { font-size:11px; color:#8fa8c4; line-height:1.7; margin-top:3px; }
   .card { background:#131f31; border:1px solid #22385c; border-radius:14px; padding:16px; margin-bottom:12px; }
   .status { font-size:15px; font-weight:700; margin-bottom:12px; }
   .status.ok { color:#7be495; }
   .status.cap { color:#ff9d9d; }
+  .status.stale { color:#f2c97f; }
   .hero-label { font-size:12px; color:#8fa8c4; margin-bottom:2px; }
   .hero-num { font-size:56px; font-weight:800; line-height:1.05; }
   .hero-num .unit { font-size:24px; margin-left:4px; }
@@ -202,7 +238,7 @@ const html = `<!DOCTYPE html>
 <div class="wrap">
   <header>
     <h1>LIMIT LOG</h1>
-    <div class="meta">ID: ${ANON}<br>最終記録 ${lastGen ? fmtDT(lastGen) : '―'} ／ 評価時刻 ${fmtDT(now)}</div>
+    <div class="meta">ID: ${ANON} ／ 最終記録 ${lastGen ? fmtDT(lastGen) : '―'} ／ 評価時刻 ${fmtDT(now)}</div>
   </header>
 
   <section class="card">
@@ -218,15 +254,15 @@ const html = `<!DOCTYPE html>
       </svg>
     </div>
     <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-    <div class="bar-labels"><span>使用中 ${usedSec}秒（${usedCount}本）</span><span>実証済みの上限 ${L}秒</span></div>
-    <div class="note" style="margin-top:6px;">${L}秒は実際に作れた分です。上限はこれより上かもしれません（未確認）。最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。${L < usedSec ? '<br>注意：記録に矛盾があります（使用量が物差しを超えています）。台帳を確認してください。' : ''}</div>
+    <div class="bar-labels"><span>使用中 ${usedSec}秒（${usedCount}本）</span><span>作れた実績（下限）${L}秒</span></div>
+    <div class="note" style="margin-top:6px;">円グラフとバーは、作れた実績（下限）を100%とした割合です。上限はこれより上かもしれません（未確認）。最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。${hasAggregateInWindow ? '<br>集約行（複数件まとめ）の戻り時刻は計算できないため、回復予定には含んでいません。' : ''}</div>
   </section>
 
   <section class="card">
     <h2>使用量の推移と回復の見通し</h2>
     <svg class="chart" viewBox="0 0 360 178" role="img" aria-label="使用量の推移グラフ">
       <line x1="20" y1="${capY}" x2="340" y2="${capY}" stroke="#ff9d9d" stroke-width="1" stroke-dasharray="4 4"/>
-      <text x="338" y="${Number(capY) - 5}" text-anchor="end" fill="#ff9d9d" font-size="10">上限の目安 ${L}秒</text>
+      <text x="338" y="${Number(capY) - 5}" text-anchor="end" fill="#ff9d9d" font-size="10">作れた実績（下限）${L}秒</text>
       <path d="${areaPath}" fill="rgba(56,200,232,0.13)"/>
       <path d="${pastPath}" fill="none" stroke="#38c8e8" stroke-width="2.5"/>
       <path d="${futPath}" fill="none" stroke="#8fa8c4" stroke-width="2" stroke-dasharray="5 4"/>
@@ -237,7 +273,7 @@ const html = `<!DOCTYPE html>
       <text x="${midX}" y="166" text-anchor="middle" fill="#8fa8c4" font-size="10">${fmtD(new Date((X0 + X1) / 2))}</text>
       <text x="340" y="166" text-anchor="end" fill="#8fa8c4" font-size="10">${fmtD(chartEnd)}</text>
     </svg>
-    <div class="note">実線はこれまでの使用、点線はこの先の戻り方の見通しです。</div>
+    <div class="note">実線はこれまでの使用、点線はローリング方式（作った順に168時間で戻る）を仮定した見通しです。</div>
   </section>
 
   <section class="card">
@@ -247,10 +283,10 @@ const html = `<!DOCTYPE html>
     ${expiries.length > SHOW ? `<details><summary>残り ${expiries.length - SHOW} 件を見る</summary>\n      ${expRest}\n    </details>` : ''}
   </section>
 
-  <footer>目安は自分の記録からの推定です。枠は生成の168時間後に戻る前提で計算しています。</footer>
+  <footer>目安は自分の記録からの推定です。枠は生成の168時間後に戻る前提で計算しています。記録されていない生成がある場合、使用量は実際より少なく、回復予定は実際より早く表示されます。</footer>
 </div>
 </body>
 </html>
 `;
 fs.writeFileSync(outPath, html);
-console.log(`生成完了: ${outPath} / 物差し ${L}秒 / 使用 ${usedSec}秒・${usedCount}本 / 残り目安 ${remainSec}秒 / 上限到達=${atCap}`);
+console.log(`生成完了: ${outPath} / 物差し ${L}秒（L1=${Math.round(L1)} L2=${Math.round(L2)}） / 使用 ${usedSec}秒・${usedCount}本 / 残り目安 ${hasCapEvidence ? remainSec : '―（上限不明）'} / 状態=${statusKind}`);
