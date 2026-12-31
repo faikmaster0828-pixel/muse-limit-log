@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /*
- * LIMIT LOG v1.1.1 計算スクリプト
+ * LIMIT LOG v1.1.2 計算スクリプト
  *
  * 役割：生成台帳（JSON）を正本として、Muse動画生成の上限と残量を推定する。
- * 方式（最終構成 v1.1.1 ①計算仕様に準拠）：
+ * 方式（最終構成 v1.1.1 ①計算仕様に準拠。v1.1.2で残量の表示ルールを追加）：
  *   - ローリング窓は24時間と168時間の2本立て。窓は (T-W, T]（開始を含まず終了を含む）。
  *   - 3仮説を並走させる。H1=本数制、H2=秒数制、H3=重み付き秒数制。
  *     H3の係数：複数シーン 1.0（二重計算の疑いのため1.5は採用しない）、
@@ -25,6 +25,11 @@
  *     行そのものの表示と件数カウントには残し、除外した件数と対象IDを結果に明示する。
  *   - 残量は区間 [Rmin, Rmax] で出す。Rmin = max(0, L-C)、Rmax = max(0, U-C)。
  *     U が未確定なら Rmax は null（「上限不明」）。
+ *   - 実測の拒否が最新の状態のときは残量を 0 とする（v1.1.2で追加した表示ルール）：
+ *     対象窓のエラー分類（24H／7D）の上限拒否が区間内にあり、その後に成功・ボツの記録が
+ *     無ければ、その窓・仮説の残量は区間の推定値によらず 0 とし、atCapByRejection を立てる。
+ *     拒否の後に成功・ボツがあれば通常の区間計算に戻る。上限区間 [L, U] 自体は変更しない。
+ *     回復量予測は、現時点（+0時間）の分だけこのルールに合わせ、将来分は従来の計算のまま出す。
  *   - 作れる本数は「次の動画の条件」が指定された場合のみ floor で算出する。
  *   - 回復予測：窓から生成が抜ける時刻を順にたどり、使用量が「確認済み下限L」
  *     （作れたことが実績で確認できている量）を下回る最初の時刻を候補とする。
@@ -173,13 +178,24 @@ function estimateForWindow({ segment, windowDef, variant, consumedAll, segmentEv
     const cur = usageAt(consumedAll, now, W, H, usageFilter);
     const C = cur.usage;
     const contradiction = L !== null && U !== null && L > U;
+    // 実測拒否時の残量0（v1.1.2）: この窓の分類の拒否が、区間内の最後の成功・ボツより新しければ上限到達中
+    let lastRejT = null;
+    let lastConsT = null;
+    for (const g of segmentEvents) {
+      if (g._t === null) continue;
+      if (isConsumed(g)) { if (lastConsT === null || g._t > lastConsT) lastConsT = g._t; }
+      else if (isRejection(g) && errorClassOf(g) === windowDef.errorClass) { if (lastRejT === null || g._t > lastRejT) lastRejT = g._t; }
+    }
+    const atCapByRejection = lastRejT !== null && (lastConsT === null || lastRejT > lastConsT);
     let remMax = U === null ? null : Math.max(0, round(U - C));
     if (H === 'H1' && remMax !== null) remMax = Math.max(0, Math.ceil(U - C) - 1); // Uは排他的上限
-    const remaining = {
-      min: L === null ? null : Math.max(0, round(L - C)),
-      max: remMax,
-      status: U === null ? '上限不明（拒否依頼のコストが確定していない、または拒否観測なし）' : (contradiction ? '矛盾あり' : '推定あり'),
-    };
+    const remaining = atCapByRejection
+      ? { min: 0, max: 0, status: '上限到達（実測の拒否あり・その後に成功なし）' }
+      : {
+        min: L === null ? null : Math.max(0, round(L - C)),
+        max: remMax,
+        status: U === null ? '上限不明（拒否依頼のコストが確定していない、または拒否観測なし）' : (contradiction ? '矛盾あり' : '推定あり'),
+      };
     // 回復量予測：将来の各時点で、窓から抜けた生成を織り込んだ使用量から残量区間を出す。
     // 残量の出し方は現在の残量とまったく同じ約束（Rmin = max(0, L-C)、Rmax = max(0, U-C)、
     // H1のみ U の排他扱いで切り下げ）。新しい生成をしない前提の見通し。
@@ -187,9 +203,10 @@ function estimateForWindow({ segment, windowDef, variant, consumedAll, segmentEv
     const recoveryForecast = FORECAST_OFFSETS_H.map((offsetHours) => {
       const t = now + offsetHours * HOUR;
       const ct = usageAt(consumedAll, t, W, H, usageFilter).usage;
-      const fMin = L === null ? null : Math.max(0, round(L - ct));
+      let fMin = L === null ? null : Math.max(0, round(L - ct));
       let fMax = U === null ? null : Math.max(0, round(U - ct));
       if (H === 'H1' && fMax !== null) fMax = Math.max(0, Math.ceil(U - ct) - 1); // Uは排他的上限
+      if (atCapByRejection && offsetHours === 0) { fMin = 0; fMax = 0; } // 現時点の分は残量0ルールに合わせる
       return {
         offsetHours,
         at: fmtTime(t),
@@ -214,6 +231,7 @@ function estimateForWindow({ segment, windowDef, variant, consumedAll, segmentEv
         note: '30秒換算は「30秒動画何本分に相当するか」の換算値であり、実際の生成可能本数ではない',
       } : undefined,
       contradiction,
+      atCapByRejection,
       rejectionNotes,
       recovery,
       recoveryForecast,
@@ -398,7 +416,7 @@ function calculate(ledger, options = {}) {
 
   return {
     tool: 'LIMIT LOG',
-    version: '1.1.1',
+    version: '1.1.2',
     evaluatedAt: fmtTime(now),
     ledgerRange,
     meta: {
@@ -452,7 +470,7 @@ function summarize(r) {
           const rec = e.recovery.status === '予測あり' ? ` / 回復候補: ${e.recovery.candidateAt}（${e.recovery.method}）`
             : e.recovery.status.startsWith('回復見込み') ? ` / ${e.recovery.status}`
             : ` / 回復予測: ${e.recovery.status}${e.recovery.reason ? `（${e.recovery.reason}）` : ''}`;
-          lines.push(`    ${vlabel} ${H}: 上限区間 [${e.capInterval.L === null ? '不明' : e.capInterval.L}, ${e.capInterval.U === null ? '不明' : e.capInterval.U}]${unit} / 現在使用量 ${e.currentUsage}${unit} / 残量 ${rem}${unit}${conv}${rec}${e.contradiction ? ' / ⚠矛盾あり' : ''}`);
+          lines.push(`    ${vlabel} ${H}: 上限区間 [${e.capInterval.L === null ? '不明' : e.capInterval.L}, ${e.capInterval.U === null ? '不明' : e.capInterval.U}]${unit} / 現在使用量 ${e.currentUsage}${unit} / 残量 ${rem}${unit}${conv}${rec}${e.contradiction ? ' / ⚠矛盾あり' : ''}${e.atCapByRejection ? ' / 実測の拒否により上限到達中（残量は0）' : ''}`);
         }
       }
     }

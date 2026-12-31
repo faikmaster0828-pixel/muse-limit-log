@@ -1,8 +1,9 @@
-// LIMIT LOG ダッシュボード生成（汎用版 v3.1.3）
+// LIMIT LOG ダッシュボード生成（汎用版 v3.1.4）
 // 使い方: node limit-log-dashboard.js [台帳jsonのパス] [出力htmlのパス]
 //   既定: ./ledger.json を読み、./dashboard.html を出す。
 //
-// 計算の考え方（v3.1.1で見直し、v3.1.3で無料プランの既知の実測値を追加）:
+// 計算の考え方（v3.1.1で見直し、v3.1.3で無料プランの既知の実測値を追加、
+//   v3.1.4で実測拒否時の残り0表示と重み付き秒数（H3）の併記を追加）:
 //   - 消費として数えるのは「成功」と「ボツ」（生成が完了したもの）。「失敗」は消費不明として数えない。
 //   - 物差し（作れた実績＝実証済みの下限L）は、現在のプラン区間の中だけで、2つの実績の大きい方。
 //     L1: 日時あり・1件行だけで見た「直近168時間の使用量」の最大値。
@@ -15,6 +16,11 @@
 //     回復予定と折れ線グラフには含めない。
 //   - 区間内に7D拒否の記録がなければ、上限はまだ不明として「残り」を出さない。
 //     ただし無料プランの区間は例外で、既知の実測値120秒を物差しにして「残り」を出す。
+//   - 実測の拒否が最新の状態のときは「残り」を0とする（v3.1.4）: 区間内の最新の7D拒否より後に
+//     成功・ボツの記録が無ければ、上限に当たっているものとして残りを0で表示し、
+//     ドーナツ・バーも満杯（残りなし）で描く。拒否の後に成功・ボツがあれば通常の計算に戻る。
+//   - 使用量は、別の数え方（H3: 重み付き秒数。複数シーン×1.0、参照画像あり×1.25）でも併記する。
+//     係数1.25は検証用の仮置きで、確定した内部仕様ではない（計算スクリプトのH3仮説と同じ係数）。
 //   - 回復予定は、生成ごとに168時間で失効するローリング方式と仮定して計算する（仮定であり未確認）。
 //   - 時刻表示は台帳の timezone を使う。
 const fs = require('fs');
@@ -97,6 +103,22 @@ const usedSec = Math.round(inWindow.reduce((a, g) => a + (g.seconds || 0), 0));
 const usedCount = inWindow.reduce((a, g) => a + (g.count || 1), 0);
 const hasAggregateInWindow = inWindow.some(g => (g.count || 1) > 1);
 
+// H3（重み付き秒数）: 計算スクリプトのH3仮説と同じ係数（複数シーン×1.0、参照画像あり×1.25）
+const H3_COEF_MULTI_SCENE = 1.0;
+const H3_COEF_REFERENCE_IMAGE = 1.25;
+const usedSecH3 = Math.round(inWindow.reduce((a, g) => {
+  let k = 1.0;
+  if (g.multiScene === 'あり') k *= H3_COEF_MULTI_SCENE;
+  if (g.referenceImage === 'あり') k *= H3_COEF_REFERENCE_IMAGE;
+  return a + (g.seconds || 0) * k;
+}, 0) * 100) / 100;
+
+// 実測拒否時の残り0表示（v3.1.4）: 区間内の最新の7D拒否より後に成功・ボツが無ければ上限到達中
+const lastConsumedT = segConsumed.length ? Math.max(...segConsumed.map(g => g.t.getTime())) : null;
+const lastCapRejT = segCapRejects.length ? Math.max(...segCapRejects.map(g => g.t.getTime())) : null;
+const rejectedAtCap = lastCapRejT !== null && (lastConsumedT === null || lastCapRejT > lastConsumedT);
+const remainBase = rejectedAtCap ? 0 : L - usedSec;
+
 // 回復予定（1件行のみ・台帳タイムゾーンの1時間単位で合算）
 const tzHourKey = (d) => new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' }).format(d);
 const expiryMap = new Map();
@@ -111,7 +133,7 @@ for (const g of inWindow) {
 }
 const expiries = [...expiryMap.values()].sort((a, b) => a.when - b.when);
 let run = 0;
-for (const e of expiries) { run += e.sec; e.total = L - usedSec + Math.round(run); e.sec = Math.round(e.sec); }
+for (const e of expiries) { run += e.sec; e.total = remainBase + Math.round(run); e.sec = Math.round(e.sec); }
 const nextExpiry = expiries[0] || null;
 
 // 状態判定
@@ -119,7 +141,7 @@ const elapsedH = lastGen ? Math.floor((now - lastGen) / 3600000) : null;
 let statusKind = 'ok'; // ok / cap / other / stale
 if (lastRow) {
   if (elapsedH !== null && elapsedH >= WINDOW_H) statusKind = 'stale';
-  else if (isCapReject(lastRow)) statusKind = 'cap';
+  else if (isCapReject(lastRow) || rejectedAtCap) statusKind = 'cap';
   else if (lastRow.result === '上限拒否' || lastRow.result === '失敗') statusKind = 'other';
 }
 
@@ -166,7 +188,7 @@ const midX = px(new Date((X0 + X1) / 2));
 
 // ドーナツ
 const CIRC = 2 * Math.PI * 54;
-const usedFrac = L > 0 ? Math.max(0, Math.min(1, usedSec / L)) : 0;
+const usedFrac = rejectedAtCap ? 1 : (L > 0 ? Math.max(0, Math.min(1, usedSec / L)) : 0);
 const donutUsed = (CIRC * usedFrac).toFixed(1);
 
 const dtf = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -174,8 +196,9 @@ const df = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'numeric', da
 const fmtDT = (d) => dtf.format(d);
 const fmtD = (d) => df.format(d);
 const remainSec = L - usedSec;
+const remainDisp = rejectedAtCap ? 0 : remainSec;
 const overL = (hasCapEvidence || knownApplied) && remainSec < 0;
-const pct = L > 0 ? Math.min(100, (usedSec / L) * 100).toFixed(0) : 0;
+const pct = rejectedAtCap ? 100 : (L > 0 ? Math.min(100, (usedSec / L) * 100).toFixed(0) : 0);
 const lLabel = knownApplied ? '無料プランの実測値（既知）' : '作れた実績（下限）';
 
 const statusHtml =
@@ -268,7 +291,7 @@ const html = `<!DOCTYPE html>
     </div>
     <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
     <div class="bar-labels"><span>使用中 ${usedSec}秒（${usedCount}本）</span><span>${lLabel}${L}秒</span></div>
-    <div class="note" style="margin-top:6px;">円グラフとバーは、${lLabel}を100%とした割合です。上限はこれより上かもしれません（未確認）。最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。${knownApplied ? `<br>物差しには、無料プランで実測された既知の値${KNOWN_FREE_SEC}秒（I2V・開始画あり・720p級の条件で確認）を使っています。自分の記録の作れた実績がこれを超えたら、そちらを使います。` : ''}${hasAggregateInWindow ? '<br>集約行（複数件まとめ）の戻り時刻は計算できないため、回復予定には含んでいません。' : ''}</div>
+    <div class="note" style="margin-top:6px;">円グラフとバーは、${lLabel}を100%とした割合です。上限はこれより上かもしれません（未確認）。最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。${knownApplied ? `<br>物差しには、無料プランで実測された既知の値${KNOWN_FREE_SEC}秒（I2V・開始画あり・720p級の条件で確認）を使っています。自分の記録の作れた実績がこれを超えたら、そちらを使います。` : ''}${hasAggregateInWindow ? '<br>集約行（複数件まとめ）の戻り時刻は計算できないため、回復予定には含んでいません。' : ''}<br>別の数え方（重み付き秒数H3：参照画像あり×1.25）では、使用量は ${usedSecH3} 秒になります。係数1.25は検証用の仮置きで、確定した内部仕様ではありません。${rejectedAtCap ? '<br>実測で生成が拒否されているため、残りは0で表示しています。' : ''}</div>
   </section>
 
   <section class="card">
@@ -302,4 +325,4 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 fs.writeFileSync(outPath, html);
-console.log(`生成完了: ${outPath} / 物差し ${L}秒（L1=${Math.round(L1)} L2=${Math.round(L2)}${knownApplied ? ` 既知の実測値${KNOWN_FREE_SEC}秒を適用` : ''}） / 使用 ${usedSec}秒・${usedCount}本 / 残り目安 ${hasCapEvidence || knownApplied ? remainSec : '―（上限不明）'} / 状態=${statusKind}`);
+console.log(`生成完了: ${outPath} / 物差し ${L}秒（L1=${Math.round(L1)} L2=${Math.round(L2)}${knownApplied ? ` 既知の実測値${KNOWN_FREE_SEC}秒を適用` : ''}） / 使用 ${usedSec}秒・${usedCount}本 / H3使用 ${usedSecH3}秒 / 残り目安 ${hasCapEvidence || knownApplied ? remainDisp : '―（上限不明）'}${rejectedAtCap ? '（実測拒否のため0）' : ''} / 状態=${statusKind}`);
