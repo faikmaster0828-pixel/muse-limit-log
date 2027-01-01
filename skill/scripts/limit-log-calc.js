@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 /*
- * LIMIT LOG v1.1.2 計算スクリプト
+ * LIMIT LOG v1.1.4 計算スクリプト
+ * v1.1.4（2027-01-01）: Claude式の残量範囲（直近の上限拒否を基準点にする方式）を追加。
+ *   E − A ≦ 残り ＜ E − A ＋ d（E=拒否後に168時間を超えて抜けた秒数、A=拒否後の使用量
+ *   （開始点の生成を含む）、d=拒否されたリクエストの秒数）。ダッシュボードの主表示は
+ *   周期方式の「物差し−周期使用量」ではなく、この範囲を使う（v3.1.6の本体仕様）。
  *
  * 役割：生成台帳（JSON）を正本として、Muse動画生成の上限と残量を推定する。
  * 方式（最終構成 v1.1.1 ①計算仕様に準拠。v1.1.2で残量の表示ルールを追加）：
@@ -30,6 +34,11 @@
  *     無ければ、その窓・仮説の残量は区間の推定値によらず 0 とし、atCapByRejection を立てる。
  *     拒否の後に成功・ボツがあれば通常の区間計算に戻る。上限区間 [L, U] 自体は変更しない。
  *     回復量予測は、現時点（+0時間）の分だけこのルールに合わせ、将来分は従来の計算のまま出す。
+ *   - 周期（サイクル）計算（v1.1.3で追加）: 7D分類の上限拒否のあとに成功・ボツが来たら
+ *     「回復を感知した」ものとし、その生成の時刻を新しい周期の開始点とする。開始点の生成
+ *     そのものは新しい周期の使用量に数えず、開始点より後の成功・ボツだけを使用量とする
+ *     （回復を感知した時点の使用量は0）。ダッシュボードの「使用中」「残り」「推移グラフ」は
+ *     この周期ベースで表示する。区間推定 [L, U] は従来どおり併走させる。
  *   - 作れる本数は「次の動画の条件」が指定された場合のみ floor で算出する。
  *   - 回復予測：窓から生成が抜ける時刻を順にたどり、使用量が「確認済み下限L」
  *     （作れたことが実績で確認できている量）を下回る最初の時刻を候補とする。
@@ -118,9 +127,13 @@ function rejectedCost(gen, hypothesis) {
   return s * k;
 }
 function isConsumed(gen) { return gen.result === '成功' || gen.result === 'ボツ'; }
-function isRejection(gen) { return gen.result === '上限拒否'; }
+function isRejection(gen) { return gen.result === '上限拒否' || gen.result === '拒否'; } // '拒否' 表記も上限拒否として扱う（v1.1.3。分類は errorClassOf で振り分ける）
 function errorClassOf(gen) {
-  if (gen.errorClass && gen.errorClass !== '不明') return gen.errorClass;
+  if (gen.errorClass && gen.errorClass !== '不明') {
+    // 生のエラー名（例: video_daily_budget_exhausted）がそのまま入っている場合は分類し直す（v1.1.3）
+    const re = classifyErrorText(gen.errorClass);
+    return re !== 'UNKNOWN' ? re : gen.errorClass;
+  }
   return classifyErrorText(gen.errorText);
 }
 
@@ -281,6 +294,108 @@ function predictRecovery({ consumedAll, now, W, H, usageFilter, L, U, segmentEve
   return { status: '予測不可', reason: '窓内の生成がすべて抜けても閾値を下回らない', method, threshold: round(threshold) };
 }
 
+// ---------- 周期（サイクル）計算（v1.1.3） ----------
+// 回復感知による周期リセット: 7D上限拒否のあとの最初の成功・ボツが新しい周期の開始点。
+// 開始点の生成自身は使用量に数えない（回復感知時点の使用量は0）。
+function computeCycles(events) {
+  const sorted = events.filter((g) => g._t !== null).sort((a, b) => a._t - b._t);
+  const cycles = [];
+  let cur = { start: null, capHitAt: null, usage: { H1: 0, H2: 0, H3: 0 }, records: 0 };
+  let pendingCapAt = null;
+  for (const g of sorted) {
+    if (isRejection(g) && errorClassOf(g) === '7D') {
+      if (pendingCapAt === null) pendingCapAt = g._t;
+      cur.capHitAt = fmtTime(g._t);
+      continue;
+    }
+    if (!isConsumed(g)) continue;
+    if (pendingCapAt !== null) {
+      cycles.push(cur);
+      cur = { start: fmtTime(g._t), capHitAt: null, usage: { H1: 0, H2: 0, H3: 0 }, records: 0 };
+      pendingCapAt = null;
+      continue;
+    }
+    if (cur.start === null) cur.start = fmtTime(g._t);
+    for (const H of HYPOTHESES) {
+      const c = genCost(g, H);
+      if (c !== null) cur.usage[H] += c;
+    }
+    cur.records++;
+  }
+  cycles.push(cur);
+  const current = cycles[cycles.length - 1];
+  return {
+    currentCycleStart: current.start,
+    currentCycleUsage: { H1: round(current.usage.H1), H2: round(current.usage.H2), H3: round(current.usage.H3) },
+    currentCycleRecords: current.records,
+    atCapNow: pendingCapAt !== null,
+    history: cycles.map((c) => ({ start: c.start, capHitAt: c.capHitAt, usageH2: round(c.usage.H2), records: c.records })),
+    note: '周期は「7D上限拒否のあとの最初の成功・ボツ」で切り替わる。開始点の生成は使用量に数えない（回復感知時点の使用量は0）。',
+  };
+}
+
+// ---------- Claude式の残量範囲（v1.1.4で追加、v3.1.6の主表示） ----------
+// 直近の7D上限拒否を基準点にする。拒否の時点で残りは [0, d) だったはずなので、
+// その後の増減（抜けた分E・使った分A）だけで現在の残りを挟める。上限値そのものは不要。
+// 前提：回復がローリングであること、台帳に漏れがないこと、拒否の原因が週間上限であること。
+const KNOWN_BASELINES = { Free: 120, Power: 685 }; // 実測で作れた下限（秒）。Maximumは未実測のため対象外
+function rejectedSecondsOf(gen) {
+  const r = gen.rejectedRequest;
+  if (!r) return null;
+  if (typeof r === 'object') {
+    const s = Number(r.seconds);
+    return Number.isNaN(s) || s <= 0 ? null : s;
+  }
+  const m = String(r).match(/(\d+(?:\.\d+)?)\s*秒/);
+  return m ? Number(m[1]) : null;
+}
+function computeRollingRange(events, now, plan) {
+  const W = 168 * HOUR;
+  const sorted = events.filter((g) => g._t !== null).sort((a, b) => a._t - b._t);
+  const rejections = sorted.filter((g) => isRejection(g) && errorClassOf(g) === '7D');
+  if (rejections.length === 0) {
+    return { status: '計算不可', reason: 'この区間に7D上限拒否の記録がない' };
+  }
+  const last = rejections[rejections.length - 1];
+  const d = rejectedSecondsOf(last);
+  let A = 0;
+  let E = 0;
+  let nextExpiry = null;
+  for (const g of sorted) {
+    if (!isConsumed(g)) continue;
+    const c = genCost(g, 'H2');
+    if (c === null) continue;
+    if (g._t > last._t) A += c;
+    const exitAt = g._t + W;
+    if (exitAt > last._t && exitAt <= now) E += c;
+    if (exitAt > now && (nextExpiry === null || exitAt < nextExpiry.atMs)) {
+      nextExpiry = { atMs: exitAt, at: fmtTime(exitAt), seconds: round(c) };
+    }
+  }
+  // 物差しとの矛盾チェック：拒否直前の窓使用量で物差しから d 以上あまっていたのに拒否されたら、前提のどれかが崩れている
+  let baselineContradiction = false;
+  let usageBeforeRejection = null;
+  const baseline = KNOWN_BASELINES[plan] || null;
+  if (baseline !== null && d !== null) {
+    usageBeforeRejection = round(usageAt(sorted.filter(isConsumed), last._t, W, 'H2', null).usage);
+    baselineContradiction = baseline - usageBeforeRejection >= d;
+  }
+  return {
+    status: '推定あり',
+    lastRejectionAt: fmtTime(last._t),
+    rejectedSeconds: d,
+    expiredSinceRejection: round(E),
+    usedSinceRejection: round(A),
+    remainingMin: Math.max(0, round(E - A)),
+    remainingMaxExclusive: d === null ? null : round(E - A + d),
+    nextExpiry,
+    baseline,
+    usageBeforeRejection,
+    baselineContradiction,
+    note: '前提：回復がローリングであること、台帳に漏れがないこと、拒否の原因が週間上限であること。範囲の上限は「未満」。',
+  };
+}
+
 function round(x) { return Math.round(x * 1000) / 1000; }
 function round1(x) { return Math.round(x * 10) / 10; }
 
@@ -365,6 +480,8 @@ function calculate(ledger, options = {}) {
       end: seg.end || null,
       recordCount: segmentRecordCount,
       windows,
+      cycles: computeCycles(segmentEvents),
+      rollingRange: computeRollingRange(segmentEvents, now, seg.plan),
     };
   }
 
@@ -416,7 +533,7 @@ function calculate(ledger, options = {}) {
 
   return {
     tool: 'LIMIT LOG',
-    version: '1.1.2',
+    version: '1.1.4',
     evaluatedAt: fmtTime(now),
     ledgerRange,
     meta: {
@@ -455,6 +572,12 @@ function summarize(r) {
   lines.push('');
   for (const [segId, seg] of Object.entries(r.segments)) {
     lines.push(`■ 区間 ${segId}（プラン: ${seg.plan}、開始: ${seg.start || '不明'}）`);
+    const rr = seg.rollingRange;
+    if (rr && rr.status === '推定あり') {
+      lines.push(`  【残量（Claude式・ローリング仮説）】直近の拒否 ${rr.lastRejectionAt}（${rr.rejectedSeconds === null ? '秒数不明' : rr.rejectedSeconds + '秒'}）以降： 抜けた分 ${rr.expiredSinceRejection}秒 − 使った分 ${rr.usedSinceRejection}秒 → 残り ${rr.remainingMin}秒以上${rr.remainingMaxExclusive === null ? '（上限不明）' : rr.remainingMaxExclusive + '秒未満'}${rr.nextExpiry ? ` / 次に抜けるのは ${rr.nextExpiry.at}（${rr.nextExpiry.seconds}秒）` : ''}${rr.baselineContradiction ? ' / ⚠物差しと矛盾（前提のどれかが崩れている可能性）' : ''}`);
+    } else if (rr) {
+      lines.push(`  【残量（Claude式）】${rr.status}（${rr.reason || ''}）`);
+    }
     for (const wk of ['168h', '24h']) {
       const w = seg.windows[wk];
       lines.push(`  【${w.label}】${w.carryoverNote}`);
@@ -474,6 +597,7 @@ function summarize(r) {
         }
       }
     }
+    if (seg.cycles) lines.push(`  【周期】開始: ${seg.cycles.currentCycleStart || '―'} / 今の周期の使用量: ${seg.cycles.currentCycleUsage.H2}秒（${seg.cycles.currentCycleRecords}件）${seg.cycles.atCapNow ? ' / 上限到達中' : ''}`);
     lines.push('');
   }
   if (r.baselines.length) {

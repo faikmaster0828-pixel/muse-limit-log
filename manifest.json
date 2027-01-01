@@ -2,7 +2,7 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "d068679057aec9164230ab36bcb2f31b964474a7e47bbececfdd3d4549eb6ff0"
+   "sha256": "aa51fc0f6e496f4c0c8abddbcf34470114779e0965359d493b5eacbcfef185ad"
   },
   {
    "path": "INTRO-PROMPT.md",
@@ -42,7 +42,7 @@
   },
   {
    "path": "skill/SKILL.md",
-   "sha256": "a4daf6bbda5c552c313745c5fa15b49ace808521ab66aef16f7520a77d59cad5"
+   "sha256": "4b718684b0ec4a9759d6aed97ff7c358625b57c919519de22f98d0722ade018d"
   },
   {
    "path": "skill/references/ledger.md",
@@ -78,19 +78,19 @@
   },
   {
    "path": "skill/scripts/limit-log-calc.js",
-   "sha256": "24c73f467cf7f1e656dd51c7522ca57b7ee72123a622f7a61e1ba0fd39d08095"
+   "sha256": "2697aa25d53e9f38cf7be3eb5054637038a4d9d72f25a5109eff61b86605695b"
   },
   {
    "path": "skill/scripts/limit-log-dashboard.js",
-   "sha256": "6335ae934829ed414f7301f5f45898e2986526e4c8ad2c053793f5fb870a3a29"
+   "sha256": "b7bf615bb480b73fe91e1ab2a1c78d6e7b383761b4cb9f5e7cd5c57c3db8f9d6"
   },
   {
    "path": "limit-log-calc.js",
-   "sha256": "24c73f467cf7f1e656dd51c7522ca57b7ee72123a622f7a61e1ba0fd39d08095"
+   "sha256": "2697aa25d53e9f38cf7be3eb5054637038a4d9d72f25a5109eff61b86605695b"
   },
   {
    "path": "limit-log-dashboard.js",
-   "sha256": "6335ae934829ed414f7301f5f45898e2986526e4c8ad2c053793f5fb870a3a29"
+   "sha256": "b7bf615bb480b73fe91e1ab2a1c78d6e7b383761b4cb9f5e7cd5c57c3db8f9d6"
   },
   {
    "path": "ledger-template.json",
@@ -99,11 +99,19 @@
   {
    "path": "ledger-schema.md",
    "sha256": "b600712a67f89daa61fff33f33dfd6cb4d999c9c6bf11631d80238ee58ad7da3"
+  },
+  {
+   "path": "CHANGELOG-v3.1.5.md",
+   "sha256": "8180460f3060d3623d0daed0a0dd9fe029c3c3b9e0b160c0c4486e65bdae2b71"
+  },
+  {
+   "path": "CHANGELOG-v3.1.6.md",
+   "sha256": "4893f58a5a2c1849f58b5005ceb6ba6a975b6bae936150159446e7717c65a002"
   }
  ],
- "generated_at": "2026-12-31T12:19:44+09:00",
+ "generated_at": "2027-01-01T18:09:15+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "3.1.4"
+ "version": "3.1.6"
 }
