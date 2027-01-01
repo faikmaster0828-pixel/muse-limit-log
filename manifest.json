@@ -42,7 +42,7 @@
   },
   {
    "path": "skill/SKILL.md",
-   "sha256": "4b718684b0ec4a9759d6aed97ff7c358625b57c919519de22f98d0722ade018d"
+   "sha256": "62561b3918ab8fb78bf633f93a5ed92b0dcaa76eef0f243bdd17933d834d32cc"
   },
   {
    "path": "skill/references/ledger.md",
@@ -107,11 +107,15 @@
   {
    "path": "CHANGELOG-v3.1.6.md",
    "sha256": "4893f58a5a2c1849f58b5005ceb6ba6a975b6bae936150159446e7717c65a002"
+  },
+  {
+   "path": "CHANGELOG-v3.1.7.md",
+   "sha256": "d19866584706f597b49c08f96242a1099949410ff6079c96b009dcd433b3a43a"
   }
  ],
- "generated_at": "2027-01-01T18:09:15+09:00",
+ "generated_at": "2027-01-01T20:57:14+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "3.1.6"
+ "version": "3.1.7"
 }
