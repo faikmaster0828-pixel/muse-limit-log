@@ -295,8 +295,9 @@ function predictRecovery({ consumedAll, now, W, H, usageFilter, L, U, segmentEve
 }
 
 // ---------- 周期（サイクル）計算（v1.1.3） ----------
-// 回復感知による周期リセット: 7D上限拒否のあとの最初の成功・ボツが新しい周期の開始点。
-// 開始点の生成自身は使用量に数えない（回復感知時点の使用量は0）。
+// 回復検知による周期リセット: 7D上限拒否のあとの最初の成功・ボツが新しい周期の開始点。
+// 開始点の生成も新しい周期の使用量に数える（v3.1.9でダッシュボードと定義を統一。
+// それ以前は開始点を数えず、ダッシュボードの併記と数字が食い違っていた）。
 function computeCycles(events) {
   const sorted = events.filter((g) => g._t !== null).sort((a, b) => a._t - b._t);
   const cycles = [];
@@ -313,6 +314,11 @@ function computeCycles(events) {
       cycles.push(cur);
       cur = { start: fmtTime(g._t), capHitAt: null, usage: { H1: 0, H2: 0, H3: 0 }, records: 0 };
       pendingCapAt = null;
+      for (const H of HYPOTHESES) {
+        const c = genCost(g, H);
+        if (c !== null) cur.usage[H] += c;
+      }
+      cur.records++;
       continue;
     }
     if (cur.start === null) cur.start = fmtTime(g._t);
@@ -330,14 +336,17 @@ function computeCycles(events) {
     currentCycleRecords: current.records,
     atCapNow: pendingCapAt !== null,
     history: cycles.map((c) => ({ start: c.start, capHitAt: c.capHitAt, usageH2: round(c.usage.H2), records: c.records })),
-    note: '周期は「7D上限拒否のあとの最初の成功・ボツ」で切り替わる。開始点の生成は使用量に数えない（回復感知時点の使用量は0）。',
+    note: '周期は「7D上限拒否のあとの最初の成功・ボツ」で切り替わる。開始点の生成も使用量に数える（回復検知後の使用量は、直近の7D拒否より後の成功・ボツの合計）。',
   };
 }
 
-// ---------- Claude式の残量範囲（v1.1.4で追加、v3.1.6の主表示） ----------
+// ---------- Claude式の残量範囲（v1.1.4で追加、v3.1.6の主表示、v3.1.8から副表示） ----------
 // 直近の7D上限拒否を基準点にする。拒否の時点で残りは [0, d) だったはずなので、
 // その後の増減（抜けた分E・使った分A）だけで現在の残りを挟める。上限値そのものは不要。
 // 前提：回復がローリングであること、台帳に漏れがないこと、拒否の原因が週間上限であること。
+// 成立判定（v3.1.9で追加、ダッシュボードと共通）: 丸め前の E−A で判定する。
+//   E−A ≧ 0 → '通常'。E−A ＜ 0 でも E−A＋d ＞ 0 → '下限0補正'。
+//   E−A＋d ≦ 0 → '不成立'（範囲は出さない）。d が不明 → '算出不可'。
 const KNOWN_BASELINES = { Free: 120, Power: 685 }; // 実測で作れた下限（秒）。Maximumは未実測のため対象外
 function rejectedSecondsOf(gen) {
   const r = gen.rejectedRequest;
@@ -380,19 +389,25 @@ function computeRollingRange(events, now, plan) {
     usageBeforeRejection = round(usageAt(sorted.filter(isConsumed), last._t, W, 'H2', null).usage);
     baselineContradiction = baseline - usageBeforeRejection >= d;
   }
+  const rawLow = E - A;
+  const rangeState = d === null ? '算出不可'
+    : rawLow >= 0 ? '通常'
+    : (rawLow + d) > 0 ? '下限0補正'
+    : '不成立';
   return {
     status: '推定あり',
+    rangeState,
     lastRejectionAt: fmtTime(last._t),
     rejectedSeconds: d,
     expiredSinceRejection: round(E),
     usedSinceRejection: round(A),
-    remainingMin: Math.max(0, round(E - A)),
-    remainingMaxExclusive: d === null ? null : round(E - A + d),
+    remainingMin: (rangeState === '不成立' || rangeState === '算出不可') ? null : Math.max(0, round(rawLow)),
+    remainingMaxExclusive: (d === null || rangeState === '不成立') ? null : round(rawLow + d),
     nextExpiry,
     baseline,
     usageBeforeRejection,
     baselineContradiction,
-    note: '前提：回復がローリングであること、台帳に漏れがないこと、拒否の原因が週間上限であること。範囲の上限は「未満」。',
+    note: '前提：回復がローリングであること、台帳に漏れがないこと、拒否の原因が週間上限であること。範囲の上限は「未満」。成立判定は rangeState（通常／下限0補正／不成立／算出不可）。不成立と算出不可のとき範囲は null。',
   };
 }
 
@@ -573,8 +588,12 @@ function summarize(r) {
   for (const [segId, seg] of Object.entries(r.segments)) {
     lines.push(`■ 区間 ${segId}（プラン: ${seg.plan}、開始: ${seg.start || '不明'}）`);
     const rr = seg.rollingRange;
-    if (rr && rr.status === '推定あり') {
-      lines.push(`  【残量（Claude式・ローリング仮説）】直近の拒否 ${rr.lastRejectionAt}（${rr.rejectedSeconds === null ? '秒数不明' : rr.rejectedSeconds + '秒'}）以降： 抜けた分 ${rr.expiredSinceRejection}秒 − 使った分 ${rr.usedSinceRejection}秒 → 残り ${rr.remainingMin}秒以上${rr.remainingMaxExclusive === null ? '（上限不明）' : rr.remainingMaxExclusive + '秒未満'}${rr.nextExpiry ? ` / 次に抜けるのは ${rr.nextExpiry.at}（${rr.nextExpiry.seconds}秒）` : ''}${rr.baselineContradiction ? ' / ⚠物差しと矛盾（前提のどれかが崩れている可能性）' : ''}`);
+    if (rr && rr.status === '推定あり' && rr.rangeState === '不成立') {
+      lines.push(`  【残量（Claude式・ローリング仮説）】推定範囲不成立： 抜けた分 ${rr.expiredSinceRejection}秒 − 使った分 ${rr.usedSinceRejection}秒 が、拒否された依頼 ${rr.rejectedSeconds}秒 を差し引いても負になるため、現在の実績とローリングモデルが整合していません。残量推定は停止しています${rr.baselineContradiction ? ' / ⚠物差しと矛盾（前提のどれかが崩れている可能性）' : ''}`);
+    } else if (rr && rr.status === '推定あり' && rr.rangeState === '算出不可') {
+      lines.push(`  【残量（Claude式・ローリング仮説）】算出不可： 拒否されたリクエストの秒数が不明なため、推定範囲を算出できません（直近の拒否 ${rr.lastRejectionAt}）`);
+    } else if (rr && rr.status === '推定あり') {
+      lines.push(`  【残量（Claude式・ローリング仮説）】直近の拒否 ${rr.lastRejectionAt}（${rr.rejectedSeconds === null ? '秒数不明' : rr.rejectedSeconds + '秒'}）以降： 抜けた分 ${rr.expiredSinceRejection}秒 − 使った分 ${rr.usedSinceRejection}秒 → 残り ${rr.remainingMin}秒以上${rr.remainingMaxExclusive === null ? '（上限不明）' : rr.remainingMaxExclusive + '秒未満'}${rr.rangeState === '下限0補正' ? '（下限は0に補正）' : ''}${rr.nextExpiry ? ` / 次に抜けるのは ${rr.nextExpiry.at}（${rr.nextExpiry.seconds}秒）` : ''}${rr.baselineContradiction ? ' / ⚠物差しと矛盾（前提のどれかが崩れている可能性）' : ''}`);
     } else if (rr) {
       lines.push(`  【残量（Claude式）】${rr.status}（${rr.reason || ''}）`);
     }

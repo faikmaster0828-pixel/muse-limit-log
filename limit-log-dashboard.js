@@ -6,7 +6,8 @@
 //   v3.1.4で実測拒否時の残り0表示と重み付き秒数（H3）の併記を追加、
 //   v3.1.5で「回復感知による周期リセット」を追加、
 //   v3.1.6で主表示を「Claude式の残量範囲」に変更、
-//   v3.1.8で主表示を実測ベース「過去の最大実績までの差分」に変更）:
+//   v3.1.8で主表示を実測ベース「過去の最大実績までの差分」に変更、
+//   v3.1.9で公開後レビュー（ChatGPT・Claude）の指摘を反映）:
 //   - 主表示（v3.1.8）: 過去の最大実績までの差分。
 //     物差し（作れた実績の最大 L）− 直近168時間の使用量。物差しと使用量は、
 //     どちらも「日時あり・1件行・成功とボツ」という同じ条件で数える（引き算の
@@ -23,13 +24,18 @@
 //     範囲を出さず、E・A・d と不成立の理由を副表示に出す（実測例: 回復後に
 //     上限へ当たらず使い続けた台帳では E=159, A=317, d=10 で不成立になった）。
 //     d が不明な場合は算出不可とする。
-//   - 周期（サイクル）: 7D拒否のあとに成功・ボツが来たら「回復を感知した」ものとし、
-//     その生成の時刻を新しい周期の開始点とする。開始点の生成そのものは使用量に数えず、
-//     「回復検知からの使用量」は開始点より後の成功・ボツだけを数える（回復感知時点の使用量は0）。
-//     v3.1.6では、この使用量は物差しLから引かず、記録として併記するだけにする。
-//     推移グラフも周期の開始点で0に戻り、そこから積み上がる（参考表示）。
-//     回復感知がまだ無い区間では、従来どおり直近168時間の使用量を使う。
+//   - 周期（サイクル）: 7D拒否のあとに成功・ボツが来たら「回復を検知した」ものとし、
+//     その生成の時刻を新しい周期の開始点とする。「週上限 回復検知から」の使用量は
+//     開始点の生成も含めて数える（v3.1.9で全表示と計算スクリプトの周期に統一）。
+//     この使用量は物差しから引かず、記録として併記するだけにする。
+//     推移グラフも周期の開始点から積み上がる（参考表示）。
+//     回復検知がまだ無い区間では、ラベルを「直近168時間」に切り替えて表示する。
 //     下の「枠が戻る予定」はローリング方式だった場合の目安として出す。
+//   - 主表示の引き算（v3.1.9）: 物差しは主表示専用の displayL（L1 と既知値の大きい方）を使い、
+//     L2 は参考実績としてグラフと併記に残す。直近168時間の使用量は日時ありの行を
+//     集約行も含めて数え、日時不明の行がある場合は注記する。使用量が物差しを超えたら
+//     「0秒」と出さず「記録更新中」と表示する。拒否中でも差分は計算どおりに出し、
+//     拒否の事実は状態欄が担う。
 //   - 消費として数えるのは「成功」と「ボツ」（生成が完了したもの）。「失敗」は消費不明として数えない。
 //   - 物差し（作れた実績＝実証済みの下限L）は、現在のプラン区間の中だけで、2つの実績の大きい方。
 //     L1: 日時あり・1件行だけで見た「直近168時間の使用量」の最大値。
@@ -65,7 +71,7 @@ const allRows = (ledger.generations || []).filter(g => !isInvalid(g));
 const isConsumed = (g) => g.result === '成功' || g.result === 'ボツ';
 // 7D拒否の判定: errorClass='7D' のほか、生のエラー名・エラー文言からも拾う（v3.1.5）
 const isCapReject = (g) => (g.result === '上限拒否' || g.result === '拒否')
-  && (g.errorClass === '7D' || /video_daily_budget_exhausted|last 7 days/i.test(g.errorClass || '') || /video_daily_budget_exhausted|last 7 days/i.test(g.errorText || ''));
+  && (g.errorClass === '7D' || /video_daily_budget_exhausted|last 7 days/i.test(g.errorClass || '') || /video_daily_budget_exhausted|last 7 days|週間|7日/i.test(g.errorText || ''));
 
 // 時系列（日時あり）と、現在のプラン区間
 const dated = allRows.filter(g => g.datetime).map(g => ({ ...g, t: new Date(g.datetime) })).sort((a, b) => a.t - b.t);
@@ -123,6 +129,10 @@ const ownL = Math.max(L1, L2);
 const L = Math.round(Math.max(ownL, knownFloor));
 // 物差しが既知の実測値で決まっている（自前の実績より大きい）場合
 const knownApplied = knownFloor > 0 && ownL < knownFloor;
+// 主表示専用の物差し（v3.1.9）: 主表示の引き算は、両辺の集計条件をそろえるため、
+// L1（日時あり・1件行）と同じ条件で数えた実績だけを使う。L2は集約行・日時不明行を
+// 含むため上限研究用の参考実績として残し（グラフの線と併記）、主表示には使わない。
+const displayL = Math.round(Math.max(L1, knownFloor));
 
 // 周期（サイクル）の開始点: 最後の「7D拒否→成功・ボツ」の成功・ボツの時刻（回復感知点）
 let cycleStartT = null;
@@ -134,10 +144,11 @@ let cycleStartT = null;
   }
 }
 
-// いまの使用量（回復感知がある区間は周期ベース、無い区間は直近168時間・集約行の秒数も合計には含む）
+// いまの使用量（回復検知がある区間は周期ベース、無い区間は直近168時間）
+// 周期の使用量は開始点の生成も含めて数える（v3.1.9で全表示に統一。計算スクリプトの周期も同じ定義）
 const winStart = new Date(now.getTime() - WINDOW_H * 3600 * 1000);
 const inWindow = segConsumed.filter(g => g.t > winStart && g.t <= now);
-const usageRows = cycleStartT ? segConsumed.filter(g => g.t > cycleStartT) : inWindow;
+const usageRows = cycleStartT ? segConsumed.filter(g => g.t >= cycleStartT) : inWindow;
 const usedSec = Math.round(usageRows.reduce((a, g) => a + (g.seconds || 0), 0));
 const usedCount = usageRows.reduce((a, g) => a + (g.count || 1), 0);
 const hasAggregateInWindow = usageRows.some(g => (g.count || 1) > 1);
@@ -156,7 +167,6 @@ const usedSecH3 = Math.round(usageRows.reduce((a, g) => {
 const lastConsumedT = segConsumed.length ? Math.max(...segConsumed.map(g => g.t.getTime())) : null;
 const lastCapRejT = segCapRejects.length ? Math.max(...segCapRejects.map(g => g.t.getTime())) : null;
 const rejectedAtCap = lastCapRejT !== null && (lastConsumedT === null || lastCapRejT > lastConsumedT);
-const remainBase = rejectedAtCap ? 0 : L - usedSec;
 
 // Claude式の残量範囲（v3.1.6の主表示）: 直近の7D拒否を基準点に E・A・d を数える
 let rangeInfo = null;
@@ -183,24 +193,22 @@ if (hasCapEvidence) {
     nextExpiryRec,
     contradiction: d !== null && (L - Math.round(usageBefore)) >= d,
   };
-  // 推定範囲の成立判定（v3.1.8）: valid=通常 / corrected=下限0補正で成立 /
+  // 推定範囲の成立判定（v3.1.8、計算スクリプトと共通）: valid=通常 / corrected=下限0補正で成立 /
   // invalid=不成立（範囲を出さない） / unknown=d不明で算出不可
   rangeInfo.state = d === null ? 'unknown'
     : (E - A) >= 0 ? 'valid'
     : (E - A + d) > 0 ? 'corrected'
     : 'invalid';
+  // 表示の丸めで範囲が潰れる場合（例：0秒以上0秒未満）は、上限を下限+1にして表示する（v3.1.9）
+  if (rangeInfo.state !== 'invalid' && rangeInfo.high !== null && rangeInfo.high <= rangeInfo.low) {
+    rangeInfo.high = rangeInfo.low + 1;
+  }
 }
-// 直近168時間の使用量は、物差しL1と同じ条件（日時あり・1件行・成功とボツ）で数える。
-// 集約行（count>1）は中の生成の時刻が分からないため窓の位置計算には含めない。
-const windowUsageSec = Math.round(inWindow.filter(g => (g.count || 1) === 1).reduce((a, g) => a + (g.seconds || 0), 0));
-const windowUsageCnt = inWindow.filter(g => (g.count || 1) === 1).reduce((a, g) => a + (g.count || 1), 0);
-// 週上限の回復検知後に使った量（開始点の生成を含む。事実の併記用）
-let afterRecoverySec = null, afterRecoveryCnt = null;
-if (rangeInfo && cycleStartT) {
-  const rows = segConsumed.filter(g => g.t > rangeInfo.at);
-  afterRecoverySec = Math.round(rows.reduce((a, g) => a + (g.seconds || 0), 0));
-  afterRecoveryCnt = rows.reduce((a, g) => a + (g.count || 1), 0);
-}
+// 直近168時間の使用量（v3.1.9）: 日時ありの行は集約行も含めて数える（実際に使った量に合わせる）。
+// 日時不明の行は窓に入れられないため、その旨を注記する（hasUndatedConsumed）。
+const windowUsageSec = Math.round(inWindow.reduce((a, g) => a + (g.seconds || 0), 0));
+const windowUsageCnt = inWindow.reduce((a, g) => a + (g.count || 1), 0);
+const hasUndatedConsumed = allRows.some(g => g.segmentId === segId && isConsumed(g) && !g.datetime);
 // 区間推定 [L, U]（H2・168時間窓）は計算スクリプトの結果を併記する（読めなければ省略）
 let capLU = null;
 try {
@@ -225,8 +233,8 @@ for (const g of inWindow) {
 }
 const expiries = [...expiryMap.values()].sort((a, b) => a.when - b.when);
 let run = 0;
-// 回復予定の積み上げ起点は主表示の差分（物差し − 直近168時間の使用量）にそろえる
-const expBase = rejectedAtCap ? 0 : Math.max(0, L - windowUsageSec);
+// 回復予定の積み上げ起点は主表示の差分（主表示の物差し − 直近168時間の使用量）にそろえる
+const expBase = Math.max(0, displayL - windowUsageSec);
 for (const e of expiries) { run += e.sec; e.total = expBase + Math.round(run); e.sec = Math.round(e.sec); }
 const nextExpiry = expiries[0] || null;
 
@@ -241,7 +249,7 @@ if (lastRow) {
 
 // 折れ線グラフ（1件行のみ）: 今の周期。開始点で0、そこから積み上がる（ローリング失効は引かない）
 let cycleStart = cycleStartT || (segSingles.length ? segSingles[0].t : winStart);
-const cycleSingles = cycleStartT ? segSingles.filter(g => g.t > cycleStartT) : segSingles.filter(g => g.t >= cycleStart);
+const cycleSingles = cycleStartT ? segSingles.filter(g => g.t >= cycleStartT) : segSingles.filter(g => g.t >= cycleStart);
 const chartEnd = cycleSingles.length
   ? new Date(cycleSingles[cycleSingles.length - 1].t.getTime() + WINDOW_H * 3600 * 1000)
   : new Date(now.getTime() + WINDOW_H * 3600 * 1000);
@@ -276,29 +284,32 @@ const dtf = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'numeric', d
 const df = new Intl.DateTimeFormat('ja-JP', { timeZone: TZ, month: 'numeric', day: 'numeric' });
 const fmtDT = (d) => dtf.format(d);
 const fmtD = (d) => df.format(d);
-const remainSec = L - usedSec;
-const remainDisp = rejectedAtCap ? 0 : remainSec;
-const overL = (hasCapEvidence || knownApplied) && remainSec < 0;
 const pct = L > 0 ? Math.min(100, (usedSec / L) * 100).toFixed(0) : 0;
+// 回復検知の有無でラベルを分岐する（v3.1.9）: 検知が無いのに「回復検知から」とは表示しない
+const cycleLabel = cycleStartT ? '週上限 回復検知から' : '直近168時間';
 const lLabel = knownApplied ? '無料プランの実測値（既知）' : '作れた実績（下限）';
 
 const statusHtml =
-  statusKind === 'cap' ? `<div class="status cap">● 上限に当たっています（拒否の記録あり）</div>`
+  !lastRow ? `<div class="status stale">● 記録がありません</div>`
+  : statusKind === 'cap' ? `<div class="status cap">● 上限に当たっています（拒否の記録あり）</div>`
   : statusKind === 'stale' ? `<div class="status stale">● 記録が古いため、現在の状態は不明です</div>`
   : statusKind === 'other' ? `<div class="status stale">● 最後の記録は上限以外の理由の拒否・失敗です</div>`
-  : `<div class="status ok">● 記録上は利用可能</div>`;
+  : `<div class="status ok">● 記録上は週上限に当たっていません</div>`;
 
+// 前提崩れの警告は副表示（残量推定）の側に出す（v3.1.9。主カードには出さない）
 const warnHtml = rangeInfo && rangeInfo.contradiction
   ? `<div class="warn">⚠ 前提のどれかが崩れている可能性があります：${fmtDT(rangeInfo.at)} の拒否の時点で使用量は ${rangeInfo.usageBefore} 秒で、物差し ${L} 秒からは ${rangeInfo.d} 秒の依頼が通るはずでした。台帳の漏れ・上限の変更・ローリング仮説の誤りのいずれかが考えられます。</div>`
   : '';
+// 区間推定 [L, U] が矛盾（L>U）している場合は出さない（v3.1.9）
+const capLUDisp = capLU && capLU.L !== null && capLU.U !== null && capLU.L > capLU.U ? null : capLU;
 const annexHtml = rangeInfo ? `
     <div class="annex">
       <div class="annex-row"><span>直近168時間の使用量</span><b>${windowUsageSec}秒</b></div>
       <div class="annex-row"><span>次に抜ける日時・秒数</span><b>${rangeInfo.nextExpiryRec ? `${fmtDT(rangeInfo.nextExpiryRec.when)}・${rangeInfo.nextExpiryRec.sec}秒` : '―'}</b></div>
       <div class="annex-row"><span>直近の週上限の拒否</span><b>${fmtDT(rangeInfo.at)}（${rangeInfo.d === null ? '秒数不明' : rangeInfo.d + '秒'}）</b></div>
       <div class="annex-row"><span>週上限の回復検知日時</span><b>${cycleStartT ? fmtDT(cycleStartT) : '―'}</b></div>
-      <div class="annex-row"><span>上限の区間推定 [L, U]（秒数制）</span><b>${capLU ? `[${capLU.L === null ? '不明' : capLU.L}, ${capLU.U === null ? '不明' : capLU.U}]` : '―'}</b></div>
-      <div class="annex-row"><span>週上限の回復検知から使った秒数</span><b>${usedSec}秒（${usedCount}本）</b></div>
+      <div class="annex-row"><span>上限の区間推定 [L, U]（秒数制）</span><b>${capLUDisp ? `[${capLUDisp.L === null ? '不明' : capLUDisp.L}, ${capLUDisp.U === null ? '不明' : capLUDisp.U}]` : '―'}</b></div>
+      <div class="annex-row"><span>${cycleLabel}使った秒数</span><b>${usedSec}秒（${usedCount}本）</b></div>
     </div>` : '';
 // Claude式の残量範囲は副表示（診断用）。成立条件で文面を切り替える（v3.1.8）
 const rangeHtml = !rangeInfo ? ''
@@ -310,33 +321,34 @@ const rangeHtml = !rangeInfo ? ''
      <div class="note" style="margin-top:4px;">拒否されたリクエストの秒数が不明なため、推定範囲を算出できません。</div></div>`
   : `<div class="annex"><div class="annex-row"><span>残量推定（ローリングモデル・診断用）</span><b>${rangeInfo.low}秒〜${rangeInfo.high}秒未満</b></div>
      <div class="note" style="margin-top:4px;">${fmtDT(rangeInfo.at)} の週上限の拒否のあと、抜けた ${rangeInfo.E} 秒 − 使った ${rangeInfo.A} 秒 で計算しています。前提：回復がローリングであること、台帳に漏れがないこと。${rangeInfo.state === 'corrected' ? '下限は0に補正しています。' : ''}主表示の判定には使っていません。</div></div>`;
-// 主表示（v3.1.8）: 実測ベース「過去の最大実績までの差分」
-const diffSec = L - windowUsageSec;
-const recoveryNote = (cycleStartT && afterRecoverySec !== null)
-  ? `<br>週上限の回復検知（${fmtDT(cycleStartT)}）から ${afterRecoverySec} 秒（${afterRecoveryCnt}本）使って、まだ週上限に当たっていません。`
+// 主表示（v3.1.8〜）: 実測ベース「過去の最大実績までの差分」
+// v3.1.9: 拒否中でも差分は計算どおりに出す（拒否の事実は状態欄が担う）。
+// 使用量が物差しを超えている場合は「0秒」と出さず「記録更新中」と出す
+// （0秒は「もう作れない」と誤読されるため）。0秒になるのは差分がちょうど0のときだけ。
+const diffSec = displayL - windowUsageSec;
+const recoveryNote = cycleStartT
+  ? `<br>週上限の回復検知（${fmtDT(cycleStartT)}）から ${usedSec} 秒（${usedCount}本）使って、まだ週上限に当たっていません。`
   : '';
+const undatedNote = hasUndatedConsumed ? '<br>日時不明の記録があるため、使用量は実際より少なく出ている可能性があります。' : '';
+const heroLabel = knownApplied ? '既知の参考実績（無料プラン）までの差分' : '過去の最大実績までの差分';
 const heroHtml =
-  rejectedAtCap
-    ? `<div class="hero-label">過去の最大実績までの差分</div>
-       <div class="hero-num">0<span class="unit">秒</span></div>
-       <div class="hero-sub">週上限に当たっています（直近の拒否の後に成功の記録がありません）。物差しは作れた実績の最大 ${L} 秒です。</div>`
-    : ownL === 0 && !knownApplied
-    ? `<div class="hero-label">過去の最大実績までの差分</div>
+  ownL === 0 && !knownApplied
+    ? `<div class="hero-label">${heroLabel}</div>
        <div class="hero-num" style="font-size:40px;">計測中</div>
        <div class="hero-sub">まだ作れた実績が記録されていません。生成の記録がたまると、ここに実測の差分が出ます。</div>`
     : diffSec < 0
-    ? `<div class="hero-label">過去の最大実績までの差分</div>
-       <div class="hero-num">0<span class="unit">秒</span></div>
-       <div class="hero-sub">直近168時間の使用量（${windowUsageSec}秒）が、過去の最大実績（${L}秒）を超えました。物差しは次の計算で更新されます。これは生成可能な残量を保証する数値ではありません。</div>`
-    : `<div class="hero-label">過去の最大実績までの差分</div>
+    ? `<div class="hero-label">${heroLabel}</div>
+       <div class="hero-num" style="font-size:40px;">記録更新中</div>
+       <div class="hero-sub">直近168時間の使用量（${windowUsageSec}秒）が、これまでの最大実績（${displayL}秒）を超えています。${rejectedAtCap ? 'なお、直近の記録は週上限の拒否です。' : '週上限の拒否は起きていません。'}これは生成可能な残量を保証する数値ではありません。${undatedNote}</div>`
+    : `<div class="hero-label">${heroLabel}</div>
        <div class="hero-num">${diffSec}<span class="unit">秒</span></div>
-       <div class="hero-sub">物差しは作れた実績の最大 ${L} 秒（168時間の窓）、直近168時間の使用は ${windowUsageSec} 秒・${windowUsageCnt} 本です。${knownApplied ? `物差しには無料プランの実測値${KNOWN_FREE_SEC}秒を使っています。` : ''}<br>これは実測の比較で、生成可能な残量を保証する数値ではありません。${recoveryNote}${rangeInfo && rangeInfo.nextExpiryRec ? `<br>次に枠が抜ける見込みは ${fmtDT(rangeInfo.nextExpiryRec.when)}（${rangeInfo.nextExpiryRec.sec}秒）です。` : ''}</div>`;
+       <div class="hero-sub">物差しは、同じ条件（日時あり・1件行）で数えた作れた実績の最大 ${displayL} 秒（168時間の窓）、直近168時間の使用は ${windowUsageSec} 秒・${windowUsageCnt} 本です。${knownApplied ? `物差しには無料プランの実測値${KNOWN_FREE_SEC}秒を使っています（本人の実績ではありません）。` : ''}${rejectedAtCap ? '<br>直近の記録は週上限の拒否で、成功の記録がまだありません。' : ''}<br>これは実測の比較で、生成可能な残量を保証する数値ではありません。${recoveryNote}${undatedNote}${rangeInfo && rangeInfo.nextExpiryRec ? `<br>次に枠が抜ける見込みは ${fmtDT(rangeInfo.nextExpiryRec.when)}（${rangeInfo.nextExpiryRec.sec}秒）です。` : ''}</div>`;
 
 const SHOW = 3;
 const expRows = expiries.slice(0, SHOW).map(e =>
-  `<div class="exp-row"><span>${fmtDT(e.when)}ごろ</span><span class="exp-sec">+${e.sec}秒</span><span class="exp-total">→ 使える量 約${e.total}秒</span></div>`).join('\n      ');
+  `<div class="exp-row"><span>${fmtDT(e.when)}ごろ</span><span class="exp-sec">+${e.sec}秒</span><span class="exp-total">→ 差分の目安 約${e.total}秒</span></div>`).join('\n      ');
 const expRest = expiries.slice(SHOW).map(e =>
-  `<div class="exp-row"><span>${fmtDT(e.when)}ごろ</span><span class="exp-sec">+${e.sec}秒</span><span class="exp-total">→ 使える量 約${e.total}秒</span></div>`).join('\n      ');
+  `<div class="exp-row"><span>${fmtDT(e.when)}ごろ</span><span class="exp-sec">+${e.sec}秒</span><span class="exp-total">→ 差分の目安 約${e.total}秒</span></div>`).join('\n      ');
 
 const html = `<!DOCTYPE html>
 <html lang="ja">
@@ -398,22 +410,22 @@ const html = `<!DOCTYPE html>
         <circle cx="66" cy="66" r="54" fill="none" stroke="#22385c" stroke-width="15"/>
         <circle cx="66" cy="66" r="54" fill="none" stroke="#38c8e8" stroke-width="15" stroke-linecap="round"
           stroke-dasharray="${donutUsed} ${CIRC.toFixed(1)}" transform="rotate(-90 66 66)"/>
-        <text x="66" y="50" text-anchor="middle" fill="#8fa8c4" font-size="11">週上限</text>
-        <text x="66" y="64" text-anchor="middle" fill="#8fa8c4" font-size="10">回復検知から</text>
+        <text x="66" y="50" text-anchor="middle" fill="#8fa8c4" font-size="11">${cycleStartT ? '週上限' : '直近'}</text>
+        <text x="66" y="64" text-anchor="middle" fill="#8fa8c4" font-size="10">${cycleStartT ? '回復検知から' : '168時間'}</text>
         <text x="66" y="90" text-anchor="middle" fill="#e8f1fa" font-size="22" font-weight="800">${usedSec}秒</text>
         <text x="66" y="106" text-anchor="middle" fill="#8fa8c4" font-size="10">${usedCount}本</text>
       </svg>
     </div>
-    ${warnHtml}
     <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-    <div class="bar-labels"><span>週上限 回復検知からの使用量 ${usedSec}秒（${usedCount}本）</span><span>${lLabel}${L}秒</span></div>
+    <div class="bar-labels"><span>${cycleLabel}の使用量 ${usedSec}秒（${usedCount}本）</span><span>${lLabel}${L}秒</span></div>
     ${annexHtml}
+    ${warnHtml}
     ${rangeHtml}
-    <div class="note" style="margin-top:6px;">主表示は実測の比較（過去の最大実績までの差分）です。週上限の回復検知からの使用量は記録として併記しています。円グラフとバーは、回復検知からの使用量と${lLabel}の割合です。上限はこれより上かもしれません（未確認）。最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。${knownApplied ? `<br>物差しには、無料プランで実測された既知の値${KNOWN_FREE_SEC}秒（I2V・開始画あり・720p級の条件で確認）を使っています。自分の記録の作れた実績がこれを超えたら、そちらを使います。` : ''}${hasAggregateInWindow ? '<br>集約行（複数件まとめ）の戻り時刻は計算できないため、回復予定には含んでいません。' : ''}<br>別の数え方（重み付き秒数H3：参照画像あり×1.25）では、回復検知からの使用量は ${usedSecH3} 秒になります。係数1.25は検証用の仮置きで、確定した内部仕様ではありません。</div>
+    <div class="note" style="margin-top:6px;">主表示は実測の比較（過去の最大実績までの差分）です。${cycleLabel}の使用量は記録として併記しています。円グラフとバーは、その使用量と${lLabel}の割合です（上限到達を表すものではありません）。上限はこれより上かもしれません（未確認）。${elapsedH !== null ? `最終記録から約${elapsedH}時間経過しています。それより後の生成が未記録なら、残りはこれより少なくなります。` : ''}${knownApplied ? `<br>物差しには、無料プランで実測された既知の値${KNOWN_FREE_SEC}秒（I2V・開始画あり・720p級の条件で確認）を使っています。自分の記録の作れた実績がこれを超えたら、そちらを使います。` : ''}${hasAggregateInWindow ? '<br>集約行（複数件まとめ）の戻り時刻は計算できないため、回復予定には含んでいません。' : ''}<br>別の数え方（重み付き秒数H3：参照画像あり×1.25）では、${cycleLabel}の使用量は ${usedSecH3} 秒になります。係数1.25は検証用の仮置きで、確定した内部仕様ではありません。</div>
   </section>
 
   <section class="card">
-    <h2>使用量の推移（回復検知ごとの積み上がり・参考）</h2>
+    <h2>使用量の推移（${cycleStartT ? '回復検知ごとの積み上がり' : '直近168時間の積み上がり'}・参考）</h2>
     <svg class="chart" viewBox="0 0 360 178" role="img" aria-label="使用量の推移グラフ">
       <line x1="20" y1="${capY}" x2="340" y2="${capY}" stroke="#ff9d9d" stroke-width="1" stroke-dasharray="4 4"/>
       <text x="338" y="${Number(capY) - 5}" text-anchor="end" fill="#ff9d9d" font-size="10">${lLabel}${L}秒</text>
@@ -432,7 +444,7 @@ const html = `<!DOCTYPE html>
 
   <section class="card">
     <h2>枠が戻る予定（ローリング：作った順に168時間で抜ける）</h2>
-    <div class="note" style="margin:-4px 0 8px;">「使える量」は、主表示の差分（過去の最大実績までの差分）に、抜けた分を積み上げた目安です。</div>
+    <div class="note" style="margin:-4px 0 8px;">「差分の目安」は、主表示の差分（過去の最大実績までの差分）に、抜けた分を積み上げた目安です。ローリング方式を仮定した参考表示で、生成可能な残量や回復を保証するものではありません。</div>
     ${expRows || '<div class="note">いま戻る予定はありません。</div>'}
     ${expiries.length > SHOW ? `<details><summary>残り ${expiries.length - SHOW} 件を見る</summary>\n      ${expRest}\n    </details>` : ''}
   </section>
@@ -443,4 +455,4 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 fs.writeFileSync(outPath, html);
-console.log(`生成完了: ${outPath} / 物差し ${L}秒（L1=${Math.round(L1)} L2=${Math.round(L2)}${knownApplied ? ` 既知の実測値${KNOWN_FREE_SEC}秒を適用` : ''}） / 主表示の差分 ${rejectedAtCap ? 0 : Math.max(0, diffSec)}秒（直近168時間の使用 ${windowUsageSec}秒） / 残量推定 ${rangeInfo ? `${rangeInfo.state}（E=${rangeInfo.E} A=${rangeInfo.A} d=${rangeInfo.d}）` : '―（拒否記録なし）'} / 週上限 回復検知からの使用 ${usedSec}秒・${usedCount}本 / H3使用 ${usedSecH3}秒 / 状態=${statusKind}`);
+console.log(`生成完了: ${outPath} / 物差し ${L}秒（L1=${Math.round(L1)} L2=${Math.round(L2)}${knownApplied ? ` 既知の実測値${KNOWN_FREE_SEC}秒を適用` : ''}） / 主表示の物差し ${displayL}秒・差分 ${diffSec}秒（直近168時間の使用 ${windowUsageSec}秒） / 残量推定 ${rangeInfo ? `${rangeInfo.state}（E=${rangeInfo.E} A=${rangeInfo.A} d=${rangeInfo.d}）` : '―（拒否記録なし）'} / ${cycleLabel}の使用 ${usedSec}秒・${usedCount}本 / H3使用 ${usedSecH3}秒 / 状態=${statusKind}`);

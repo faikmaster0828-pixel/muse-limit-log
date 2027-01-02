@@ -2,7 +2,7 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "aa51fc0f6e496f4c0c8abddbcf34470114779e0965359d493b5eacbcfef185ad"
+   "sha256": "367fd71e49d39d62827947908b5c7ed8f1436db1354f9eea36a3b455fd8f7314"
   },
   {
    "path": "INTRO-PROMPT.md",
@@ -42,7 +42,7 @@
   },
   {
    "path": "skill/SKILL.md",
-   "sha256": "05d9f60b9d909ec3958d7825a7b7c631c8a278e8b5c8d7f68a65a893b6ea629f"
+   "sha256": "7cbd85b7334400846ec5386799f6b5b782af1b827c6d637db67fc6fa8c6b874c"
   },
   {
    "path": "skill/references/ledger.md",
@@ -78,19 +78,19 @@
   },
   {
    "path": "skill/scripts/limit-log-calc.js",
-   "sha256": "2697aa25d53e9f38cf7be3eb5054637038a4d9d72f25a5109eff61b86605695b"
+   "sha256": "b6e52c74f5aeaa2ce27aa431cfa189ea4d2bc613826817b8732ce80e6fc476e1"
   },
   {
    "path": "skill/scripts/limit-log-dashboard.js",
-   "sha256": "4875a930d66746344f87943eafd0920b2be2868576862e74a35291a4d48777b3"
+   "sha256": "f25a7b798152286c9208bafc1e01366d6f41b6b6e8ddeadfddabbf2ee5bc74b6"
   },
   {
    "path": "limit-log-calc.js",
-   "sha256": "2697aa25d53e9f38cf7be3eb5054637038a4d9d72f25a5109eff61b86605695b"
+   "sha256": "b6e52c74f5aeaa2ce27aa431cfa189ea4d2bc613826817b8732ce80e6fc476e1"
   },
   {
    "path": "limit-log-dashboard.js",
-   "sha256": "4875a930d66746344f87943eafd0920b2be2868576862e74a35291a4d48777b3"
+   "sha256": "f25a7b798152286c9208bafc1e01366d6f41b6b6e8ddeadfddabbf2ee5bc74b6"
   },
   {
    "path": "ledger-template.json",
@@ -115,11 +115,15 @@
   {
    "path": "CHANGELOG-v3.1.8.md",
    "sha256": "a4ac793956c05764033a0c98924cd301d86dea3796f7efac973d9eb47fe0f7bc"
+  },
+  {
+   "path": "CHANGELOG-v3.1.9.md",
+   "sha256": "cdc9e843ffbd534a0a324fec61a458667d9260c9e3a9eb3c64ac62864fb0ab75"
   }
  ],
  "generated_at": "2027-01-01T20:57:14+09:00",
  "name": "LIMIT LOG",
  "notes": "manifest.json 自身は照合対象に含めない。版が上がったら、このファイルも一緒に更新する。",
  "purpose": "配布ファイルの自己チェック用。配置したファイルがこの一覧と一致するか（ファイルの有無とSHA-256）を照合できる。照合は任意。",
- "version": "3.1.8"
+ "version": "3.1.9"
 }
